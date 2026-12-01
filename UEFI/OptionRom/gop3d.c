@@ -730,7 +730,7 @@ EFI_STATUS EFIAPI GpuDestroyFramebuffer(
     return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI GpuCmdSetFrameBuffer(
+EFI_STATUS EFIAPI GpuCmdSetRenderFrameBuffer(
   IN GOP_3D_PROTOCOL    *This,
   IN GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL
   )
@@ -758,7 +758,7 @@ EFI_STATUS EFIAPI GpuCmdSetFrameBuffer(
     Command cmd;
     ZeroMem(&cmd, sizeof(Command));
     cmd.opcode = CMD_SET_STATE;
-    cmd.payload.state.state_id = STATE_ID_FRAMEBUFFER_CONFIG;
+    cmd.payload.state.state_id = STATE_ID_RENDER_FRAMEBUFFER_CONFIG;
     cmd.payload.state.value.framebuffer_config.fb_addr = TargetAddr;
     cmd.payload.state.value.framebuffer_config.width   = TargetW;
     cmd.payload.state.value.framebuffer_config.height  = TargetH;
@@ -936,7 +936,7 @@ EFI_STATUS EFIAPI Gop3DSetup(IN OUT GPU_CONTEXT *Private)
   Private->Gop3dProtocol.GpuDestroyImage               = GpuDestroyImage;
   Private->Gop3dProtocol.GpuCreateFramebuffer          = GpuCreateFramebuffer;
   Private->Gop3dProtocol.GpuDestroyFramebuffer         = GpuDestroyFramebuffer;
-  Private->Gop3dProtocol.GpuCmdSetFrameBuffer          = GpuCmdSetFrameBuffer;
+  Private->Gop3dProtocol.GpuCmdSetRenderFrameBuffer    = GpuCmdSetRenderFrameBuffer;
   Private->Gop3dProtocol.GpuCmdBlitImage               = GpuCmdBlitImage;
 
   Private->Gop3dProtocol.GpuCmdVertexAttribPointer       = GpuCmdVertexAttribPointer;

@@ -440,7 +440,7 @@ EFI_STATUS
  */
 typedef
 EFI_STATUS
-(EFIAPI *GOP_3D_CMD_SET_FRAMEBUFFER)(
+(EFIAPI *GOP_3D_CMD_SET_RENDER_FRAMEBUFFER)(
   IN GOP_3D_PROTOCOL     *This,
   IN GOP_3D_FRAMEBUFFER  *Framebuffer OPTIONAL
   );
@@ -609,10 +609,10 @@ struct GOP_3D_PROTOCOL {
 
   GOP_3D_CREATE_IMAGE          GpuCreateImage;
   GOP_3D_DESTROY_IMAGE         GpuDestroyImage;
-  GOP_3D_CREATE_FRAMEBUFFER    GpuCreateFramebuffer;
-  GOP_3D_DESTROY_FRAMEBUFFER   GpuDestroyFramebuffer;
-  GOP_3D_CMD_SET_FRAMEBUFFER   GpuCmdSetFrameBuffer;
-  GOP_3D_CMD_BLIT_IMAGE        GpuCmdBlitImage;
+  GOP_3D_CREATE_FRAMEBUFFER          GpuCreateFramebuffer;
+  GOP_3D_DESTROY_FRAMEBUFFER         GpuDestroyFramebuffer;
+  GOP_3D_CMD_SET_RENDER_FRAMEBUFFER  GpuCmdSetRenderFrameBuffer;
+  GOP_3D_CMD_BLIT_IMAGE              GpuCmdBlitImage;
 
   GOP_3D_CMD_VERTEX_ATTRIB_POINTER       GpuCmdVertexAttribPointer;       
   GOP_3D_CMD_ENABLE_VERTEX_ATTRIB_ARRAY  GpuCmdEnableVertexAttribArray;   

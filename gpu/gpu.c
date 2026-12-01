@@ -495,7 +495,7 @@ static void execute_command(GpuState *gpu, Command *cmd)
             }
             break;
         }
-        case STATE_ID_FRAMEBUFFER_CONFIG:
+        case STATE_ID_RENDER_FRAMEBUFFER_CONFIG:
         {
             uint32_t fb_addr = cmd->payload.state.value.framebuffer_config.fb_addr;
             uint32_t width   = cmd->payload.state.value.framebuffer_config.width;
