@@ -59,12 +59,12 @@ EFI_STATUS EFIAPI GpuSetMode(
   IN UINT32 Mode
   )
 {
-  if (Mode == GPU_MODE_GOP) {
-    EFI_STATUS Status = GpuCmdSync();
-    if (EFI_ERROR(Status)) {
-      return Status;
-    }
+  EFI_STATUS Status = GpuCmdSync();
+  if (EFI_ERROR(Status)) {
+    return Status;
+  }
 
+  if (Mode == GPU_MODE_GOP) {
     Status = GpuRingBufferFlush();
     if (EFI_ERROR(Status)) {
       return Status;
