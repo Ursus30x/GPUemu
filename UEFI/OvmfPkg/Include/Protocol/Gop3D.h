@@ -358,6 +358,16 @@ EFI_STATUS
   IN GOP_3D_PROTOCOL      *This
   );
 
+/**
+ * Returns the VRAM offset of the default display framebuffer.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_GET_FRAMEBUFFER)(
+  IN  GOP_3D_PROTOCOL     *This,
+  OUT VRAMADDR            *GpuAddress
+  );
+
 
 typedef
 EFI_STATUS
@@ -506,6 +516,7 @@ struct GOP_3D_PROTOCOL {
   GOP_3D_SUBMIT_CMD            GpuSubmitCmd;
   GOP_3D_PRESENT               GpuPresent;
   GOP_3D_CMD_SYNC              GpuCmdSync;
+  GOP_3D_GET_FRAMEBUFFER       GpuGetFrameBuffer;
 
   GOP_3D_CMD_VERTEX_ATTRIB_POINTER       GpuCmdVertexAttribPointer;       
   GOP_3D_CMD_ENABLE_VERTEX_ATTRIB_ARRAY  GpuCmdEnableVertexAttribArray;   

@@ -160,10 +160,24 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
   // Initalize memory allocator
   GpuMemoryAllocatorInit(Private->PciIo, Resources->AddrLen, Resources->AddrRangeMin, &Private->DmaFence);
 
-  // Allocate framebuffer
-  GpuAllocateMemAt(
+  // Reserve page 0 (0x000000) so GPU_NULL_ADDR (0) is never a valid VRAM allocation
+  if (!GpuAllocateMemAt(PAGE_SIZE, 0x000000, "NULL_GUARD")) {
+    DEBUG((EFI_D_ERROR, "Failed to reserve NULL guard page\n"));
+    FreePool(Resources);
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  // Allocate main framebuffer dynamically (non-zero VRAM offset)
+  Private->MainFrameBufferAddr = GpuAllocateMem(
     Private->MainFrameBufferHeight * Private->MainFrameBufferWidth * sizeof(UINT32),
-    0x000000, "FRAMEBUFFER");
+    "FRAMEBUFFER");
+  if (Private->MainFrameBufferAddr == GPU_NO_MEM) {
+    DEBUG((EFI_D_ERROR, "Failed to allocate main framebuffer\n"));
+    FreePool(Resources);
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  GpuMmioWrite32(REG_FRAMEBUFFER_ADDR, Private->MainFrameBufferAddr);
 
   Private->VRAMBaseAddr = Resources->AddrRangeMin;
 

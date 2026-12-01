@@ -73,6 +73,9 @@ EFI_STATUS EFIAPI GpuSetMode(
     while (!GpuRingBufferIsIdle()) {
       gBS->Stall(10);
     }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    GpuMmioWrite32(REG_FRAMEBUFFER_ADDR, Private->MainFrameBufferAddr);
   }
 
     GpuMmioWrite32(REG_GPU_MODE_ADDR, Mode);
@@ -604,6 +607,20 @@ EFI_STATUS EFIAPI GpuProtocolCmdSync(
     (VOID)This;
     return GpuCmdSync();
 }
+
+EFI_STATUS EFIAPI GpuGetFrameBuffer(
+  IN  GOP_3D_PROTOCOL *This,
+  OUT VRAMADDR        *GpuAddress
+  )
+{
+    if (This == NULL || GpuAddress == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    *GpuAddress = Private->MainFrameBufferAddr;
+    return EFI_SUCCESS;
+}
 EFI_STATUS EFIAPI GpuCmdVertexAttribPointer(
   IN GOP_3D_PROTOCOL *This,
   IN UINT32          Location,
@@ -725,6 +742,7 @@ EFI_STATUS EFIAPI Gop3DSetup(IN OUT GPU_CONTEXT *Private)
   Private->Gop3dProtocol.GpuSubmitCmd                  = GpuSubmitCmd;
   Private->Gop3dProtocol.GpuPresent                    = GpuPresent;
   Private->Gop3dProtocol.GpuCmdSync                    = GpuProtocolCmdSync;
+  Private->Gop3dProtocol.GpuGetFrameBuffer             = GpuGetFrameBuffer;
 
   Private->Gop3dProtocol.GpuCmdVertexAttribPointer       = GpuCmdVertexAttribPointer;
   Private->Gop3dProtocol.GpuCmdEnableVertexAttribArray  = GpuCmdEnableVertexAttribArray;

@@ -22,6 +22,7 @@ typedef struct {
 
   UINT32                          MainFrameBufferWidth;
   UINT32                          MainFrameBufferHeight;
+  VRAMADDR                        MainFrameBufferAddr;
 
   FRAME_BUFFER_CONFIGURE          *FrameBufferBltConfigure;
   UINTN                           FrameBufferBltConfigureSize;

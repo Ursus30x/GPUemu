@@ -237,12 +237,17 @@ STATIC inline UINT32 MeshFixtureReadPixel(MESH_FIXTURE *Fix, UINT32 X, UINT32 Y)
     if (Y >= 480) Y = 479;
 
     UINT32 Pixel = 0;
+    VRAMADDR FbAddr = GPU_NULL_ADDR;
+    if (EFI_ERROR(Fix->Gop3D->GpuGetFrameBuffer(Fix->Gop3D, &FbAddr)) || FbAddr == GPU_NULL_ADDR) {
+        return 0;
+    }
+
     VRAMADDR PixelOffset = (Y * 640 + X) * sizeof(UINT32);
     if (PixelOffset == 0) {
         PixelOffset = sizeof(UINT32);
     }
 
-    Fix->Gop3D->GpuCmdReadBuffer(Fix->Gop3D, PixelOffset, &Pixel, sizeof(UINT32));
+    Fix->Gop3D->GpuCmdReadBuffer(Fix->Gop3D, FbAddr + PixelOffset, &Pixel, sizeof(UINT32));
     return Pixel;
 }
 
