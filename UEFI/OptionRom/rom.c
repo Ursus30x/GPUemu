@@ -99,9 +99,10 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
   }
   Private->Handle = NULL;
 
-  // Hardcode FB size
+  // Hardcode FB size & default format
   Private->MainFrameBufferWidth   = 640;
   Private->MainFrameBufferHeight  = 480;
+  Private->MainFrameBufferFormat  = GPU_DEFAULT_PIXEL_FORMAT;
 
   // Open PCI protocol
   Status = gBS->OpenProtocol (
