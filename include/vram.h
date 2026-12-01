@@ -63,7 +63,8 @@ typedef enum {
     CMD_DISPATCH                  = 0x06,
     CMD_DISPATCH_INDIRECT         = 0x07,
     CMD_DRAW_MESH_TASKS           = 0x08,
-    CMD_DRAW_MESH_TASKS_INDIRECT  = 0x09
+    CMD_DRAW_MESH_TASKS_INDIRECT  = 0x09,
+    CMD_BLIT_IMAGE                = 0x0A
 } CommandOpcode;
 
 
@@ -81,7 +82,8 @@ typedef enum {
     STATE_ID_VERTEX_ATTRIB_CONFIG,
     STATE_ID_BLEND_OP,
     STATE_ID_TASK_SHADER_PTR,
-    STATE_ID_MESH_SHADER_PTR
+    STATE_ID_MESH_SHADER_PTR,
+    STATE_ID_FRAMEBUFFER_CONFIG
 } StateID;
 #define MAX_MIP_LEVELS 14
 typedef struct __attribute__((packed)) {
@@ -205,6 +207,21 @@ typedef struct __attribute__((packed)) {
 #endif
 
 typedef struct __attribute__((packed)) {
+    uint32_t fb_addr;
+    uint32_t width;
+    uint32_t height;
+} SetFramebufferPayload;
+
+typedef struct __attribute__((packed)) {
+    uint32_t src_addr;
+    uint32_t dst_addr;
+    uint32_t src_width;
+    uint32_t src_height;
+    uint32_t dst_width;
+    uint32_t dst_height;
+} BlitImagePayload;
+
+typedef struct __attribute__((packed)) {
     StateID state_id;
 
     union {
@@ -221,6 +238,7 @@ typedef struct __attribute__((packed)) {
         SetBlendPayload blend_config;
         SsboConfigPayload ssbo_config;
         SetVertexAttribConfigPayload attrib_config;
+        SetFramebufferPayload framebuffer_config;
         uint8_t blend_op;
     } value;
 } SetStatePayload;
@@ -250,6 +268,7 @@ typedef struct __attribute__((packed)) {
         DispatchIndirectPayload dispatch_indirect;
         DrawMeshTasksPayload draw_mesh_tasks;
         DrawMeshTasksIndirectPayload draw_mesh_tasks_indirect;
+        BlitImagePayload blit_image;
         uint32_t raw_data[8];
     } payload;
 } Command;

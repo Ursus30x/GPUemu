@@ -178,6 +178,7 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
     return EFI_OUT_OF_RESOURCES;
   }
 
+  Private->CurrentFrameBufferAddr = Private->MainFrameBufferAddr;
   GpuMmioWrite32(REG_FRAMEBUFFER_ADDR, Private->MainFrameBufferAddr);
 
   Private->VRAMBaseAddr = Resources->AddrRangeMin;

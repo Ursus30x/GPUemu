@@ -495,6 +495,27 @@ static void execute_command(GpuState *gpu, Command *cmd)
             }
             break;
         }
+        case STATE_ID_FRAMEBUFFER_CONFIG:
+        {
+            uint32_t fb_addr = cmd->payload.state.value.framebuffer_config.fb_addr;
+            uint32_t width   = cmd->payload.state.value.framebuffer_config.width;
+            uint32_t height  = cmd->payload.state.value.framebuffer_config.height;
+            if (fb_addr == 0 || width == 0 || height == 0) {
+                DEBUG_PRINT("[CMD] Invalid framebuffer config: addr=0x%x, %ux%u\n", fb_addr, width, height);
+                break;
+            }
+            uint64_t fb_bytes = (uint64_t)width * (uint64_t)height * sizeof(uint32_t);
+            if ((uint64_t)fb_addr + fb_bytes > GPU_VRAM_SIZE) {
+                DEBUG_PRINT("[CMD] Framebuffer config out of VRAM bounds: addr=0x%x, size=%" PRIu64 "\n", fb_addr, fb_bytes);
+                break;
+            }
+            qemu_mutex_lock(&gpu->render_mutex);
+            gpu->framebuffer_vram_offset = fb_addr;
+            gpu->width = width;
+            gpu->height = height;
+            qemu_mutex_unlock(&gpu->render_mutex);
+            break;
+        }
         default:
             break;
         }
@@ -561,6 +582,43 @@ static void execute_command(GpuState *gpu, Command *cmd)
         if (gx > 0 && gy > 0 && gz > 0 && configure_compute_dispatch(gpu, gx, gy, gz)) {
             gpu_render_mesh_tasks_simt(gpu);
         }
+        break;
+    }
+
+    case CMD_BLIT_IMAGE:
+    {
+        BlitImagePayload *b = &cmd->payload.blit_image;
+        if (b->src_addr == 0 || b->dst_addr == 0 ||
+            b->src_width == 0 || b->src_height == 0 ||
+            b->dst_width == 0 || b->dst_height == 0) {
+            DEBUG_PRINT("[CMD] Invalid blit params: src=0x%x (%ux%u), dst=0x%x (%ux%u)\n",
+                        b->src_addr, b->src_width, b->src_height,
+                        b->dst_addr, b->dst_width, b->dst_height);
+            break;
+        }
+        uint64_t src_bytes = (uint64_t)b->src_width * (uint64_t)b->src_height * sizeof(uint32_t);
+        uint64_t dst_bytes = (uint64_t)b->dst_width * (uint64_t)b->dst_height * sizeof(uint32_t);
+        if ((uint64_t)b->src_addr + src_bytes > GPU_VRAM_SIZE ||
+            (uint64_t)b->dst_addr + dst_bytes > GPU_VRAM_SIZE) {
+            DEBUG_PRINT("[CMD] Blit out of VRAM bounds: src=0x%x (%" PRIu64 "), dst=0x%x (%" PRIu64 ")\n",
+                        b->src_addr, src_bytes, b->dst_addr, dst_bytes);
+            break;
+        }
+        uint32_t *src = (uint32_t *)(gpu->vram_ptr + b->src_addr);
+        uint32_t *dst = (uint32_t *)(gpu->vram_ptr + b->dst_addr);
+        qemu_mutex_lock(&gpu->render_mutex);
+        if (b->src_width == b->dst_width && b->src_height == b->dst_height) {
+            memcpy(dst, src, src_bytes);
+        } else {
+            for (uint32_t dy = 0; dy < b->dst_height; dy++) {
+                uint32_t sy = (uint32_t)(((uint64_t)dy * b->src_height) / b->dst_height);
+                for (uint32_t dx = 0; dx < b->dst_width; dx++) {
+                    uint32_t sx = (uint32_t)(((uint64_t)dx * b->src_width) / b->dst_width);
+                    dst[dy * b->dst_width + dx] = src[sy * b->src_width + sx];
+                }
+            }
+        }
+        qemu_mutex_unlock(&gpu->render_mutex);
         break;
     }
 

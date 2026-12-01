@@ -67,6 +67,7 @@ typedef enum {
 
 #define GPU_DEFAULT_PIXEL_FORMAT Gop3dPixelFormatBgra8
 
+// TODO: Arbitrary GOP_3D_IMAGE render-target binding and format conversion are not wired up yet.
 typedef struct {
   VRAMADDR            Addr;
   UINT32              Width;
@@ -391,6 +392,7 @@ EFI_STATUS
 
 /**
  * Allocates a VRAM image surface with explicit dimensions and pixel format.
+ * TODO: Rendering directly to an arbitrary GOP_3D_IMAGE and format conversion are not supported yet.
  */
 typedef
 EFI_STATUS
@@ -404,6 +406,7 @@ EFI_STATUS
 
 /**
  * Frees a previously created VRAM image surface.
+ * TODO: Arbitrary GOP_3D_IMAGE pipeline support is incomplete (see GOP_3D_CREATE_IMAGE).
  */
 typedef
 EFI_STATUS
@@ -430,6 +433,28 @@ EFI_STATUS
 (EFIAPI *GOP_3D_DESTROY_FRAMEBUFFER)(
   IN     GOP_3D_PROTOCOL     *This,
   IN OUT GOP_3D_FRAMEBUFFER  *Framebuffer
+  );
+
+/**
+ * Binds an offscreen framebuffer as the active render target, or NULL for the main display framebuffer.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CMD_SET_FRAMEBUFFER)(
+  IN GOP_3D_PROTOCOL     *This,
+  IN GOP_3D_FRAMEBUFFER  *Framebuffer OPTIONAL
+  );
+
+/**
+ * Blits a source image into a destination image, or into the main display framebuffer when DstImage is NULL.
+ * TODO: Untested / no pixel format conversion when blitting between differing formats.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CMD_BLIT_IMAGE)(
+  IN GOP_3D_PROTOCOL     *This,
+  IN GOP_3D_IMAGE        *SrcImage,
+  IN GOP_3D_IMAGE        *DstImage OPTIONAL
   );
 
 
@@ -586,6 +611,8 @@ struct GOP_3D_PROTOCOL {
   GOP_3D_DESTROY_IMAGE         GpuDestroyImage;
   GOP_3D_CREATE_FRAMEBUFFER    GpuCreateFramebuffer;
   GOP_3D_DESTROY_FRAMEBUFFER   GpuDestroyFramebuffer;
+  GOP_3D_CMD_SET_FRAMEBUFFER   GpuCmdSetFrameBuffer;
+  GOP_3D_CMD_BLIT_IMAGE        GpuCmdBlitImage;
 
   GOP_3D_CMD_VERTEX_ATTRIB_POINTER       GpuCmdVertexAttribPointer;       
   GOP_3D_CMD_ENABLE_VERTEX_ATTRIB_ARRAY  GpuCmdEnableVertexAttribArray;   
