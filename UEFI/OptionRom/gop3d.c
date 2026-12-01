@@ -730,9 +730,11 @@ EFI_STATUS EFIAPI GpuDestroyFramebuffer(
     return EFI_SUCCESS;
 }
 
-EFI_STATUS EFIAPI GpuCmdSetRenderFrameBuffer(
-  IN GOP_3D_PROTOCOL    *This,
-  IN GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL
+STATIC EFI_STATUS GpuEnqueueFramebufferState(
+  IN  GOP_3D_PROTOCOL    *This,
+  IN  GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL,
+  IN  StateID            StateId,
+  OUT VRAMADDR           *SelectedAddr OPTIONAL
   )
 {
     if (This == NULL) {
@@ -758,16 +760,47 @@ EFI_STATUS EFIAPI GpuCmdSetRenderFrameBuffer(
     Command cmd;
     ZeroMem(&cmd, sizeof(Command));
     cmd.opcode = CMD_SET_STATE;
-    cmd.payload.state.state_id = STATE_ID_RENDER_FRAMEBUFFER_CONFIG;
+    cmd.payload.state.state_id = StateId;
     cmd.payload.state.value.framebuffer_config.fb_addr = TargetAddr;
     cmd.payload.state.value.framebuffer_config.width   = TargetW;
     cmd.payload.state.value.framebuffer_config.height  = TargetH;
 
     EFI_STATUS Status = GpuRingBufferAddCmd(&cmd, sizeof(Command));
-    if (!EFI_ERROR(Status)) {
-        Private->CurrentFrameBufferAddr = TargetAddr;
+    if (!EFI_ERROR(Status) && SelectedAddr != NULL) {
+        *SelectedAddr = TargetAddr;
     }
     return Status;
+}
+
+EFI_STATUS EFIAPI GpuCmdSetRenderFrameBuffer(
+  IN GOP_3D_PROTOCOL    *This,
+  IN GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL
+  )
+{
+    if (This == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    return GpuEnqueueFramebufferState(
+        This,
+        Framebuffer,
+        STATE_ID_RENDER_FRAMEBUFFER_CONFIG,
+        &Private->CurrentFrameBufferAddr
+    );
+}
+
+EFI_STATUS EFIAPI GpuCmdSetDisplayFrameBuffer(
+  IN GOP_3D_PROTOCOL    *This,
+  IN GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL
+  )
+{
+    return GpuEnqueueFramebufferState(
+        This,
+        Framebuffer,
+        STATE_ID_DISPLAY_FRAMEBUFFER_CONFIG,
+        NULL
+    );
 }
 
 // TODO: Untested / no pixel format conversion when blitting between differing formats.
@@ -937,6 +970,7 @@ EFI_STATUS EFIAPI Gop3DSetup(IN OUT GPU_CONTEXT *Private)
   Private->Gop3dProtocol.GpuCreateFramebuffer          = GpuCreateFramebuffer;
   Private->Gop3dProtocol.GpuDestroyFramebuffer         = GpuDestroyFramebuffer;
   Private->Gop3dProtocol.GpuCmdSetRenderFrameBuffer    = GpuCmdSetRenderFrameBuffer;
+  Private->Gop3dProtocol.GpuCmdSetDisplayFrameBuffer   = GpuCmdSetDisplayFrameBuffer;
   Private->Gop3dProtocol.GpuCmdBlitImage               = GpuCmdBlitImage;
 
   Private->Gop3dProtocol.GpuCmdVertexAttribPointer       = GpuCmdVertexAttribPointer;

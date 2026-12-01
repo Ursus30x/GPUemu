@@ -446,6 +446,16 @@ EFI_STATUS
   );
 
 /**
+ * Switches the QEMU display scanout framebuffer, or NULL to restore the main display framebuffer.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CMD_SET_DISPLAY_FRAMEBUFFER)(
+  IN GOP_3D_PROTOCOL     *This,
+  IN GOP_3D_FRAMEBUFFER  *Framebuffer OPTIONAL
+  );
+
+/**
  * Blits a source image into a destination image, or into the main display framebuffer when DstImage is NULL.
  * TODO: Untested / no pixel format conversion when blitting between differing formats.
  */
@@ -612,6 +622,7 @@ struct GOP_3D_PROTOCOL {
   GOP_3D_CREATE_FRAMEBUFFER          GpuCreateFramebuffer;
   GOP_3D_DESTROY_FRAMEBUFFER         GpuDestroyFramebuffer;
   GOP_3D_CMD_SET_RENDER_FRAMEBUFFER  GpuCmdSetRenderFrameBuffer;
+  GOP_3D_CMD_SET_DISPLAY_FRAMEBUFFER GpuCmdSetDisplayFrameBuffer;
   GOP_3D_CMD_BLIT_IMAGE              GpuCmdBlitImage;
 
   GOP_3D_CMD_VERTEX_ATTRIB_POINTER       GpuCmdVertexAttribPointer;       
