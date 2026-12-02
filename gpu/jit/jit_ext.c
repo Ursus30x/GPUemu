@@ -2092,12 +2092,9 @@ void handle_ext_cross(JitContext* ctx, uint32_t res_id, uint32_t* operands)
     LLVMValueRef vec_x = get_val(ctx, operands[0]);
     LLVMValueRef vec_y = get_val(ctx, operands[1]);
 
-    LLVMTypeRef vec_type = LLVMTypeOf(vec_x);
-    if (LLVMGetTypeKind(vec_type) != LLVMArrayTypeKind || LLVMGetArrayLength(vec_type) != 3) 
-    {
-        printf("Error: cross function expects a vec3 input\n");
-        return;
-    }
+    DEBUG_VAR LLVMTypeRef vec_type = LLVMTypeOf(vec_x);
+    DEBUG_ASSERT_MSG(LLVMGetTypeKind(vec_type) == LLVMArrayTypeKind && LLVMGetArrayLength(vec_type) == 3,
+                     "cross function expects a vec3 input");
     LLVMValueRef x0 = LLVMBuildExtractValue(ctx->builder, vec_x, 0, "x0");
     LLVMValueRef x1 = LLVMBuildExtractValue(ctx->builder, vec_x, 1, "x1");
     LLVMValueRef x2 = LLVMBuildExtractValue(ctx->builder, vec_x, 2, "x2");
