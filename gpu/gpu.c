@@ -1006,6 +1006,10 @@ static void gpu_class_init(ObjectClass *class, const void *data)
 static void pci_gpu_realize(PCIDevice *pdev, Error **errp)
 {
     DEBUG_PRINT("pci_gpu_realize\n");
+    DEBUG_PRINT("[GPU] Debug messages active (GPU_DEBUG)\n");
+#ifdef ASSERTS_ENABLED
+    printf("[GPU] Assertions active (ASSERTS_ENABLED)\n");
+#endif
 
 
     GpuState *gpu = GPU(pdev);
