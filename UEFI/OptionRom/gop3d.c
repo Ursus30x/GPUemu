@@ -23,6 +23,16 @@ STATIC GOP_3D_BLEND_OP mCurrentBlendOp = Gop3dBlendOpAdd;
  * Initialization & Teardown
  * ------------------------------------------------------------------------- */
 
+STATIC VOID GpuRestoreDefaultFramebuffer(
+  IN GPU_CONTEXT *Private
+  )
+{
+    Private->CurrentFrameBufferAddr = Private->MainFrameBufferAddr;
+    GpuMmioWrite32(REG_FRAMEBUFFER_ADDR, Private->MainFrameBufferAddr);
+    GpuMmioWrite32(REG_FB_WIDTH_ADDR, Private->MainFrameBufferWidth);
+    GpuMmioWrite32(REG_FB_HEIGHT_ADDR, Private->MainFrameBufferHeight);
+}
+
 EFI_STATUS EFIAPI GpuInit(
   IN GOP_3D_PROTOCOL *This
   )
@@ -34,6 +44,7 @@ EFI_STATUS EFIAPI GpuInit(
     GpuRingBufferEnableInterrupts(TRUE);
 
     mCurrentBlendOp = Gop3dBlendOpAdd;
+    GpuRestoreDefaultFramebuffer(MY_GPU_PRIVATE_DATA_FROM_GOP3D(This));
 
     DEBUG((EFI_D_INFO, "GOP3D: Initialized.\n"));
     return EFI_SUCCESS;
@@ -59,12 +70,12 @@ EFI_STATUS EFIAPI GpuSetMode(
   IN UINT32 Mode
   )
 {
-  if (Mode == GPU_MODE_GOP) {
-    EFI_STATUS Status = GpuCmdSync();
-    if (EFI_ERROR(Status)) {
-      return Status;
-    }
+  EFI_STATUS Status = GpuCmdSync();
+  if (EFI_ERROR(Status)) {
+    return Status;
+  }
 
+  if (Mode == GPU_MODE_GOP) {
     Status = GpuRingBufferFlush();
     if (EFI_ERROR(Status)) {
       return Status;
@@ -73,6 +84,9 @@ EFI_STATUS EFIAPI GpuSetMode(
     while (!GpuRingBufferIsIdle()) {
       gBS->Stall(10);
     }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    GpuRestoreDefaultFramebuffer(Private);
   }
 
     GpuMmioWrite32(REG_GPU_MODE_ADDR, Mode);
@@ -604,6 +618,231 @@ EFI_STATUS EFIAPI GpuProtocolCmdSync(
     (VOID)This;
     return GpuCmdSync();
 }
+
+EFI_STATUS EFIAPI GpuGetFrameBuffer(
+  IN  GOP_3D_PROTOCOL *This,
+  OUT VRAMADDR        *GpuAddress
+  )
+{
+    if (This == NULL || GpuAddress == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    *GpuAddress = Private->CurrentFrameBufferAddr;
+    return EFI_SUCCESS;
+}
+
+// TODO: Rendering directly to an arbitrary GOP_3D_IMAGE and format conversion are not supported yet.
+EFI_STATUS EFIAPI GpuCreateImage(
+  IN  GOP_3D_PROTOCOL     *This,
+  IN  UINT32              Width,
+  IN  UINT32              Height,
+  IN  GOP_3D_PIXEL_FORMAT Format,
+  OUT GOP_3D_IMAGE        *Image
+  )
+{
+    if (This == NULL || Image == NULL || Width == 0 || Height == 0) {
+        return EFI_INVALID_PARAMETER;
+    }
+    if (Format != Gop3dPixelFormatBgra8 && Format != Gop3dPixelFormatRgba8) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    UINT64 TotalBytes = (UINT64)Width * (UINT64)Height * 4ULL;
+    if (TotalBytes == 0 || TotalBytes > MAX_UINT32) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    UINT32 Size = (UINT32)TotalBytes;
+    VRAMADDR Addr = GpuAllocateMem(Size, "IMAGE");
+    if (Addr == GPU_NULL_ADDR || Addr == GPU_NO_MEM) {
+        return EFI_OUT_OF_RESOURCES;
+    }
+
+    Image->Addr   = Addr;
+    Image->Width  = Width;
+    Image->Height = Height;
+    Image->Pitch  = Width * 4;
+    Image->Size   = Size;
+    Image->Format = Format;
+    return EFI_SUCCESS;
+}
+
+// TODO: Arbitrary GOP_3D_IMAGE pipeline support is incomplete (see GpuCreateImage).
+EFI_STATUS EFIAPI GpuDestroyImage(
+  IN     GOP_3D_PROTOCOL *This,
+  IN OUT GOP_3D_IMAGE    *Image
+  )
+{
+    (VOID)This;
+    if (Image == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    if (Image->Addr != GPU_NULL_ADDR) {
+        GpuFreeMem(Image->Addr);
+    }
+    ZeroMem(Image, sizeof(GOP_3D_IMAGE));
+    return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI GpuCreateFramebuffer(
+  IN  GOP_3D_PROTOCOL    *This,
+  OUT GOP_3D_FRAMEBUFFER *Framebuffer
+  )
+{
+    if (This == NULL || Framebuffer == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    ZeroMem(Framebuffer, sizeof(GOP_3D_FRAMEBUFFER));
+
+    EFI_STATUS Status = GpuCreateImage(
+        This,
+        Private->MainFrameBufferWidth,
+        Private->MainFrameBufferHeight,
+        Private->MainFrameBufferFormat,
+        &Framebuffer->Image
+    );
+    if (EFI_ERROR(Status)) {
+        return Status;
+    }
+
+    Framebuffer->IsMain = FALSE;
+    return EFI_SUCCESS;
+}
+
+EFI_STATUS EFIAPI GpuDestroyFramebuffer(
+  IN     GOP_3D_PROTOCOL    *This,
+  IN OUT GOP_3D_FRAMEBUFFER *Framebuffer
+  )
+{
+    if (Framebuffer == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    if (!Framebuffer->IsMain) {
+        GpuDestroyImage(This, &Framebuffer->Image);
+    }
+    ZeroMem(Framebuffer, sizeof(GOP_3D_FRAMEBUFFER));
+    return EFI_SUCCESS;
+}
+
+STATIC EFI_STATUS GpuEnqueueFramebufferState(
+  IN  GOP_3D_PROTOCOL    *This,
+  IN  GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL,
+  IN  StateID            StateId,
+  OUT VRAMADDR           *SelectedAddr OPTIONAL
+  )
+{
+    if (This == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    VRAMADDR TargetAddr  = Private->MainFrameBufferAddr;
+    UINT32   TargetW     = Private->MainFrameBufferWidth;
+    UINT32   TargetH     = Private->MainFrameBufferHeight;
+
+    if (Framebuffer != NULL && !Framebuffer->IsMain) {
+        if (Framebuffer->Image.Addr == GPU_NULL_ADDR ||
+            Framebuffer->Image.Width == 0 ||
+            Framebuffer->Image.Height == 0) {
+            return EFI_INVALID_PARAMETER;
+        }
+        TargetAddr = Framebuffer->Image.Addr;
+        TargetW    = Framebuffer->Image.Width;
+        TargetH    = Framebuffer->Image.Height;
+    }
+
+    Command cmd;
+    ZeroMem(&cmd, sizeof(Command));
+    cmd.opcode = CMD_SET_STATE;
+    cmd.payload.state.state_id = StateId;
+    cmd.payload.state.value.framebuffer_config.fb_addr = TargetAddr;
+    cmd.payload.state.value.framebuffer_config.width   = TargetW;
+    cmd.payload.state.value.framebuffer_config.height  = TargetH;
+
+    EFI_STATUS Status = GpuRingBufferAddCmd(&cmd, sizeof(Command));
+    if (!EFI_ERROR(Status) && SelectedAddr != NULL) {
+        *SelectedAddr = TargetAddr;
+    }
+    return Status;
+}
+
+EFI_STATUS EFIAPI GpuCmdSetRenderFrameBuffer(
+  IN GOP_3D_PROTOCOL    *This,
+  IN GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL
+  )
+{
+    if (This == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    return GpuEnqueueFramebufferState(
+        This,
+        Framebuffer,
+        STATE_ID_RENDER_FRAMEBUFFER_CONFIG,
+        &Private->CurrentFrameBufferAddr
+    );
+}
+
+EFI_STATUS EFIAPI GpuCmdSetDisplayFrameBuffer(
+  IN GOP_3D_PROTOCOL    *This,
+  IN GOP_3D_FRAMEBUFFER *Framebuffer OPTIONAL
+  )
+{
+    return GpuEnqueueFramebufferState(
+        This,
+        Framebuffer,
+        STATE_ID_DISPLAY_FRAMEBUFFER_CONFIG,
+        NULL
+    );
+}
+
+// TODO: Untested / no pixel format conversion when blitting between differing formats.
+EFI_STATUS EFIAPI GpuCmdBlitImage(
+  IN GOP_3D_PROTOCOL *This,
+  IN GOP_3D_IMAGE    *SrcImage,
+  IN GOP_3D_IMAGE    *DstImage OPTIONAL
+  )
+{
+    if (This == NULL || SrcImage == NULL ||
+        SrcImage->Addr == GPU_NULL_ADDR ||
+        SrcImage->Width == 0 || SrcImage->Height == 0) {
+        return EFI_INVALID_PARAMETER;
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    VRAMADDR DstAddr = Private->MainFrameBufferAddr;
+    UINT32   DstW    = Private->MainFrameBufferWidth;
+    UINT32   DstH    = Private->MainFrameBufferHeight;
+
+    if (DstImage != NULL) {
+        if (DstImage->Addr == GPU_NULL_ADDR ||
+            DstImage->Width == 0 || DstImage->Height == 0) {
+            return EFI_INVALID_PARAMETER;
+        }
+        DstAddr = DstImage->Addr;
+        DstW    = DstImage->Width;
+        DstH    = DstImage->Height;
+    }
+
+    Command cmd;
+    ZeroMem(&cmd, sizeof(Command));
+    cmd.opcode = CMD_BLIT_IMAGE;
+    cmd.payload.blit_image.src_addr   = SrcImage->Addr;
+    cmd.payload.blit_image.dst_addr   = DstAddr;
+    cmd.payload.blit_image.src_width  = SrcImage->Width;
+    cmd.payload.blit_image.src_height = SrcImage->Height;
+    cmd.payload.blit_image.dst_width  = DstW;
+    cmd.payload.blit_image.dst_height = DstH;
+
+    return GpuRingBufferAddCmd(&cmd, sizeof(Command));
+}
 EFI_STATUS EFIAPI GpuCmdVertexAttribPointer(
   IN GOP_3D_PROTOCOL *This,
   IN UINT32          Location,
@@ -725,6 +964,14 @@ EFI_STATUS EFIAPI Gop3DSetup(IN OUT GPU_CONTEXT *Private)
   Private->Gop3dProtocol.GpuSubmitCmd                  = GpuSubmitCmd;
   Private->Gop3dProtocol.GpuPresent                    = GpuPresent;
   Private->Gop3dProtocol.GpuCmdSync                    = GpuProtocolCmdSync;
+  Private->Gop3dProtocol.GpuGetFrameBuffer             = GpuGetFrameBuffer;
+  Private->Gop3dProtocol.GpuCreateImage                = GpuCreateImage;
+  Private->Gop3dProtocol.GpuDestroyImage               = GpuDestroyImage;
+  Private->Gop3dProtocol.GpuCreateFramebuffer          = GpuCreateFramebuffer;
+  Private->Gop3dProtocol.GpuDestroyFramebuffer         = GpuDestroyFramebuffer;
+  Private->Gop3dProtocol.GpuCmdSetRenderFrameBuffer    = GpuCmdSetRenderFrameBuffer;
+  Private->Gop3dProtocol.GpuCmdSetDisplayFrameBuffer   = GpuCmdSetDisplayFrameBuffer;
+  Private->Gop3dProtocol.GpuCmdBlitImage               = GpuCmdBlitImage;
 
   Private->Gop3dProtocol.GpuCmdVertexAttribPointer       = GpuCmdVertexAttribPointer;
   Private->Gop3dProtocol.GpuCmdEnableVertexAttribArray  = GpuCmdEnableVertexAttribArray;

@@ -130,7 +130,7 @@ EFI_STATUS EFIAPI GopSetup(IN OUT GPU_CONTEXT *Private) {
   Private->Gop.Mode->SizeOfInfo = sizeof(EFI_GRAPHICS_OUTPUT_MODE_INFORMATION);
 
   UINT32 FbSize = Private->Info.HorizontalResolution * Private->Info.VerticalResolution * sizeof(EFI_GRAPHICS_OUTPUT_BLT_PIXEL);
-  Private->Gop.Mode->FrameBufferBase = Private->VRAMBaseAddr;
+  Private->Gop.Mode->FrameBufferBase = Private->VRAMBaseAddr + Private->MainFrameBufferAddr;
   Private->Gop.Mode->FrameBufferSize = FbSize;
 
   Private->FrameBufferBltConfigureSize = SIZE_8KB;

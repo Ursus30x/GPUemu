@@ -22,6 +22,9 @@ typedef struct {
 
   UINT32                          MainFrameBufferWidth;
   UINT32                          MainFrameBufferHeight;
+  GOP_3D_PIXEL_FORMAT             MainFrameBufferFormat;
+  VRAMADDR                        MainFrameBufferAddr;
+  VRAMADDR                        CurrentFrameBufferAddr;
 
   FRAME_BUFFER_CONFIGURE          *FrameBufferBltConfigure;
   UINTN                           FrameBufferBltConfigureSize;

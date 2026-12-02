@@ -48,17 +48,19 @@ static void *gpu_refresh_thread_worker(void *opaque)
             break;
         }
 
-        // Fetch data from GPU VRAM to internal QEMU buffer
+        // Fetch data from GPU display framebuffer in VRAM to internal QEMU buffer
         qemu_mutex_lock(&s->render_mutex);
-        uint32_t *fb_ptr = FB(s);
-        if (fb_ptr) {
-            memcpy(s->internal_fb, fb_ptr, s->width * s->height * 4);
+        uint32_t *fb_ptr = DISPLAY_FB(s);
+        uint32_t disp_w = s->display_width;
+        uint32_t disp_h = s->display_height;
+        if (fb_ptr && disp_w > 0 && disp_h > 0) {
+            memcpy(s->internal_fb, fb_ptr, disp_w * disp_h * 4);
         }
         qemu_mutex_unlock(&s->render_mutex);
 
         // Signal QEMU Main Loop to update the screen
         bql_lock();
-        qemu_console_update(s->con, 0, 0, s->width, s->height);
+        qemu_console_update(s->con, 0, 0, disp_w, disp_h);
         bql_unlock();
     }
     return NULL;
@@ -222,6 +224,29 @@ static uint32_t compute_shader_hash(const uint32_t *code, uint32_t words)
         hash *= 16777619u;
     }
     return hash;
+}
+
+static void set_gpu_fb_target(GpuState *gpu, const SetFramebufferPayload *cfg,
+                              uint32_t *out_addr, uint32_t *out_w, uint32_t *out_h)
+{
+    uint32_t fb_addr = cfg->fb_addr;
+    uint32_t width   = cfg->width;
+    uint32_t height  = cfg->height;
+    if (fb_addr == 0 || width == 0 || height == 0) {
+        DEBUG_PRINT("[CMD] Invalid framebuffer config: addr=0x%x, %ux%u\n", fb_addr, width, height);
+        return;
+    }
+    uint64_t fb_bytes = (uint64_t)width * (uint64_t)height * sizeof(uint32_t);
+    if ((uint64_t)fb_addr + fb_bytes > GPU_VRAM_SIZE) {
+        DEBUG_PRINT("[CMD] Framebuffer config out of VRAM bounds: addr=0x%x, size=%" PRIu64 "\n",
+                    fb_addr, fb_bytes);
+        return;
+    }
+    qemu_mutex_lock(&gpu->render_mutex);
+    *out_addr = fb_addr;
+    *out_w    = width;
+    *out_h    = height;
+    qemu_mutex_unlock(&gpu->render_mutex);
 }
 
 static void execute_command(GpuState *gpu, Command *cmd)
@@ -495,6 +520,14 @@ static void execute_command(GpuState *gpu, Command *cmd)
             }
             break;
         }
+        case STATE_ID_RENDER_FRAMEBUFFER_CONFIG:
+            set_gpu_fb_target(gpu, &cmd->payload.state.value.framebuffer_config,
+                              &gpu->framebuffer_vram_offset, &gpu->width, &gpu->height);
+            break;
+        case STATE_ID_DISPLAY_FRAMEBUFFER_CONFIG:
+            set_gpu_fb_target(gpu, &cmd->payload.state.value.framebuffer_config,
+                              &gpu->display_fb_offset, &gpu->display_width, &gpu->display_height);
+            break;
         default:
             break;
         }
@@ -561,6 +594,43 @@ static void execute_command(GpuState *gpu, Command *cmd)
         if (gx > 0 && gy > 0 && gz > 0 && configure_compute_dispatch(gpu, gx, gy, gz)) {
             gpu_render_mesh_tasks_simt(gpu);
         }
+        break;
+    }
+
+    case CMD_BLIT_IMAGE:
+    {
+        BlitImagePayload *b = &cmd->payload.blit_image;
+        if (b->src_addr == 0 || b->dst_addr == 0 ||
+            b->src_width == 0 || b->src_height == 0 ||
+            b->dst_width == 0 || b->dst_height == 0) {
+            DEBUG_PRINT("[CMD] Invalid blit params: src=0x%x (%ux%u), dst=0x%x (%ux%u)\n",
+                        b->src_addr, b->src_width, b->src_height,
+                        b->dst_addr, b->dst_width, b->dst_height);
+            break;
+        }
+        uint64_t src_bytes = (uint64_t)b->src_width * (uint64_t)b->src_height * sizeof(uint32_t);
+        uint64_t dst_bytes = (uint64_t)b->dst_width * (uint64_t)b->dst_height * sizeof(uint32_t);
+        if ((uint64_t)b->src_addr + src_bytes > GPU_VRAM_SIZE ||
+            (uint64_t)b->dst_addr + dst_bytes > GPU_VRAM_SIZE) {
+            DEBUG_PRINT("[CMD] Blit out of VRAM bounds: src=0x%x (%" PRIu64 "), dst=0x%x (%" PRIu64 ")\n",
+                        b->src_addr, src_bytes, b->dst_addr, dst_bytes);
+            break;
+        }
+        uint32_t *src = (uint32_t *)(gpu->vram_ptr + b->src_addr);
+        uint32_t *dst = (uint32_t *)(gpu->vram_ptr + b->dst_addr);
+        qemu_mutex_lock(&gpu->render_mutex);
+        if (b->src_width == b->dst_width && b->src_height == b->dst_height) {
+            memcpy(dst, src, src_bytes);
+        } else {
+            for (uint32_t dy = 0; dy < b->dst_height; dy++) {
+                uint32_t sy = (uint32_t)(((uint64_t)dy * b->src_height) / b->dst_height);
+                for (uint32_t dx = 0; dx < b->dst_width; dx++) {
+                    uint32_t sx = (uint32_t)(((uint64_t)dx * b->src_width) / b->dst_width);
+                    dst[dy * b->dst_width + dx] = src[sy * b->src_width + sx];
+                }
+            }
+        }
+        qemu_mutex_unlock(&gpu->render_mutex);
         break;
     }
 
@@ -738,12 +808,15 @@ static void gpu_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigned siz
         break;
     case REG_FB_WIDTH_ADDR:
         target_reg = &s->width;
+        s->display_width = val;
         break;
     case REG_FB_HEIGHT_ADDR:
         target_reg = &s->height;
+        s->display_height = val;
         break;
     case REG_FRAMEBUFFER_ADDR:
         target_reg = &s->framebuffer_vram_offset;
+        s->display_fb_offset = val;
         break;
     case REG_ZBUFFER_ADDR:
         target_reg = &s->zbuffer_addr;
@@ -927,8 +1000,8 @@ static bool vga_update_display(void *opaque)
 {
     GpuState *gpu = opaque;
 
-    uint32_t width = gpu->width;
-    uint32_t height = gpu->height;
+    uint32_t width = gpu->display_width;
+    uint32_t height = gpu->display_height;
     DisplaySurface *surface = qemu_console_surface(gpu->con);
 
     // No lock needed here as we read from the internal shadow buffer
@@ -998,6 +1071,9 @@ static void pci_gpu_realize(PCIDevice *pdev, Error **errp)
     gpu->width = 640;
     gpu->gpu_mode = GPU_MODE_GOP;
     gpu->framebuffer_vram_offset = 0x0000000;
+    gpu->display_height = 480;
+    gpu->display_width = 640;
+    gpu->display_fb_offset = 0x0000000;
     gpu->depth_write_enable = 1;
     gpu->primitive_type = GPU_PRIM_TRIANGLES;
     gpu->point_size = 1.0f;

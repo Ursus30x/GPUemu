@@ -29,6 +29,7 @@
 #define GPU_VRAM_SHADER_SEGMENT(s)  (&((s)->vram_ptr[GPU_VRAM_SHADER_SEGMENT_ADDR]))
 
 #define FB(s)              ((uint32_t*) ((s)->vram_ptr + (s)->framebuffer_vram_offset))
+#define DISPLAY_FB(s)      ((uint32_t*) ((s)->vram_ptr + (s)->display_fb_offset))
 #define VERTEX_TABLE(s)    ((Vec3*)     (gpu->vram_ptr + gpu->vbo_config.addr))
 #define EDGES_TABLE(s)     ((Edge*)     (gpu->vram_ptr + gpu->edge_config.addr))
 #define TRIANGLES_TABLE(s) ((Triangle*) (gpu->vram_ptr + gpu->edge_config.addr))
@@ -90,6 +91,9 @@ typedef struct GpuState {
     uint32_t width;                     // 0x1C
     uint32_t height;                    // 0x20
     uint32_t framebuffer_vram_offset;   // 0x24
+    uint32_t display_width;
+    uint32_t display_height;
+    uint32_t display_fb_offset;
     uint32_t gpu_time;                  // 0x28
     uint32_t zbuffer_addr;              // 0x2C
     uint32_t int_status;                // 0x30

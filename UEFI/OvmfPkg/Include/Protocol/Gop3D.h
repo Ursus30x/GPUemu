@@ -60,6 +60,28 @@ typedef UINT32 VRAMADDR;
 
 #define GPU_NULL_ADDR ((VRAMADDR)0)
 
+typedef enum {
+  Gop3dPixelFormatBgra8 = 0, // Matches UEFI GOP PixelBlueGreenRedReserved8BitPerColor
+  Gop3dPixelFormatRgba8 = 1
+} GOP_3D_PIXEL_FORMAT;
+
+#define GPU_DEFAULT_PIXEL_FORMAT Gop3dPixelFormatBgra8
+
+// TODO: Arbitrary GOP_3D_IMAGE render-target binding and format conversion are not wired up yet.
+typedef struct {
+  VRAMADDR            Addr;
+  UINT32              Width;
+  UINT32              Height;
+  UINT32              Pitch;      // Bytes per scanline (Width * BytesPerPixel)
+  UINT32              Size;       // Total size in bytes
+  GOP_3D_PIXEL_FORMAT Format;
+} GOP_3D_IMAGE;
+
+typedef struct {
+  GOP_3D_IMAGE        Image;
+  BOOLEAN             IsMain;     // TRUE if referencing the system default main framebuffer
+} GOP_3D_FRAMEBUFFER;
+
 #define MAX_MIP_LEVELS 14
 // Global DMA fence
 typedef struct{
@@ -358,6 +380,93 @@ EFI_STATUS
   IN GOP_3D_PROTOCOL      *This
   );
 
+/**
+ * Returns the VRAM offset of the default display framebuffer.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_GET_FRAMEBUFFER)(
+  IN  GOP_3D_PROTOCOL     *This,
+  OUT VRAMADDR            *GpuAddress
+  );
+
+/**
+ * Allocates a VRAM image surface with explicit dimensions and pixel format.
+ * TODO: Rendering directly to an arbitrary GOP_3D_IMAGE and format conversion are not supported yet.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CREATE_IMAGE)(
+  IN  GOP_3D_PROTOCOL     *This,
+  IN  UINT32              Width,
+  IN  UINT32              Height,
+  IN  GOP_3D_PIXEL_FORMAT Format,
+  OUT GOP_3D_IMAGE        *Image
+  );
+
+/**
+ * Frees a previously created VRAM image surface.
+ * TODO: Arbitrary GOP_3D_IMAGE pipeline support is incomplete (see GOP_3D_CREATE_IMAGE).
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_DESTROY_IMAGE)(
+  IN     GOP_3D_PROTOCOL  *This,
+  IN OUT GOP_3D_IMAGE     *Image
+  );
+
+/**
+ * Allocates a framebuffer surface matching system display dimensions and swizzle.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CREATE_FRAMEBUFFER)(
+  IN  GOP_3D_PROTOCOL     *This,
+  OUT GOP_3D_FRAMEBUFFER  *Framebuffer
+  );
+
+/**
+ * Frees a previously created framebuffer surface (no-op for the main framebuffer).
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_DESTROY_FRAMEBUFFER)(
+  IN     GOP_3D_PROTOCOL     *This,
+  IN OUT GOP_3D_FRAMEBUFFER  *Framebuffer
+  );
+
+/**
+ * Binds an offscreen framebuffer as the active render target, or NULL for the main display framebuffer.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CMD_SET_RENDER_FRAMEBUFFER)(
+  IN GOP_3D_PROTOCOL     *This,
+  IN GOP_3D_FRAMEBUFFER  *Framebuffer OPTIONAL
+  );
+
+/**
+ * Switches the QEMU display scanout framebuffer, or NULL to restore the main display framebuffer.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CMD_SET_DISPLAY_FRAMEBUFFER)(
+  IN GOP_3D_PROTOCOL     *This,
+  IN GOP_3D_FRAMEBUFFER  *Framebuffer OPTIONAL
+  );
+
+/**
+ * Blits a source image into a destination image, or into the main display framebuffer when DstImage is NULL.
+ * TODO: Untested / no pixel format conversion when blitting between differing formats.
+ */
+typedef
+EFI_STATUS
+(EFIAPI *GOP_3D_CMD_BLIT_IMAGE)(
+  IN GOP_3D_PROTOCOL     *This,
+  IN GOP_3D_IMAGE        *SrcImage,
+  IN GOP_3D_IMAGE        *DstImage OPTIONAL
+  );
+
 
 typedef
 EFI_STATUS
@@ -506,6 +615,15 @@ struct GOP_3D_PROTOCOL {
   GOP_3D_SUBMIT_CMD            GpuSubmitCmd;
   GOP_3D_PRESENT               GpuPresent;
   GOP_3D_CMD_SYNC              GpuCmdSync;
+  GOP_3D_GET_FRAMEBUFFER       GpuGetFrameBuffer;
+
+  GOP_3D_CREATE_IMAGE          GpuCreateImage;
+  GOP_3D_DESTROY_IMAGE         GpuDestroyImage;
+  GOP_3D_CREATE_FRAMEBUFFER          GpuCreateFramebuffer;
+  GOP_3D_DESTROY_FRAMEBUFFER         GpuDestroyFramebuffer;
+  GOP_3D_CMD_SET_RENDER_FRAMEBUFFER  GpuCmdSetRenderFrameBuffer;
+  GOP_3D_CMD_SET_DISPLAY_FRAMEBUFFER GpuCmdSetDisplayFrameBuffer;
+  GOP_3D_CMD_BLIT_IMAGE              GpuCmdBlitImage;
 
   GOP_3D_CMD_VERTEX_ATTRIB_POINTER       GpuCmdVertexAttribPointer;       
   GOP_3D_CMD_ENABLE_VERTEX_ATTRIB_ARRAY  GpuCmdEnableVertexAttribArray;   

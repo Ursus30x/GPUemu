@@ -162,6 +162,11 @@ STATIC inline UINT32 RasterFixtureReadPixel(RASTER_FIXTURE *Fix, UINT32 X, UINT3
     if (Y >= 480) Y = 479;
 
     UINT32 Pixel = 0;
+    VRAMADDR FbAddr = GPU_NULL_ADDR;
+    if (EFI_ERROR(Fix->Gop3D->GpuGetFrameBuffer(Fix->Gop3D, &FbAddr)) || FbAddr == GPU_NULL_ADDR) {
+        return 0;
+    }
+
     VRAMADDR PixelOffset = (Y * 640 + X) * sizeof(UINT32);
 
     // If PixelOffset is 0, offset slightly to 1 pixel to avoid NULL_ADDR rejection
@@ -169,7 +174,7 @@ STATIC inline UINT32 RasterFixtureReadPixel(RASTER_FIXTURE *Fix, UINT32 X, UINT3
         PixelOffset = sizeof(UINT32);
     }
 
-    Fix->Gop3D->GpuCmdReadBuffer(Fix->Gop3D, PixelOffset, &Pixel, sizeof(UINT32));
+    Fix->Gop3D->GpuCmdReadBuffer(Fix->Gop3D, FbAddr + PixelOffset, &Pixel, sizeof(UINT32));
     return Pixel;
 }
 
