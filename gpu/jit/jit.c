@@ -758,7 +758,7 @@ LLVMTypeRef map_spv_to_llvm_type(JitContext *ctx, uint32_t type_id)
         }
 
         default:
-            DEBUG_PRINT("Unsupported type opcode: %d\n", info->opcode);
+            DEBUG_ASSERT_MSG(0, "Unsupported type opcode: %d", info->opcode);
             return NULL;
     }
 }
@@ -1014,9 +1014,9 @@ void init_jit(JitContext* ctx,shader_t shader_type)
     };
     ctx->cs_data_type = LLVMStructTypeInContext(ctx->context, cs_data_fields, 15, 0);
 
-    if (LLVMCreateExecutionEngineForModule(&ctx->engine, ctx->module, &error) != 0) 
+    if (LLVMCreateExecutionEngineForModule(&ctx->engine, ctx->module, &error) != 0)
     {
-        DEBUG_PRINT("Failed to create execution engine: %s\n", error);
+        DEBUG_ASSERT_MSG(0, "Failed to create execution engine: %s", error);
     }
 
 }
