@@ -704,6 +704,76 @@ static void process_ring_buffer(GpuState *s)
     }
 }
 
+static void gpu_reset_state(GpuState *s)
+{
+    qemu_mutex_lock(&s->render_mutex);
+    s->gpu_mode = GPU_MODE_GOP;
+
+    memset(s->texture_desc_addr, 0, sizeof(s->texture_desc_addr));
+    memset(s->textures, 0, sizeof(s->textures));
+    memset(&s->vbo_config, 0, sizeof(s->vbo_config));
+    memset(&s->edge_config, 0, sizeof(s->edge_config));
+    memset(&s->uinform_config, 0, sizeof(s->uinform_config));
+    memset(s->ssbo_config, 0, sizeof(s->ssbo_config));
+    memset(&s->vertex_attribs, 0, sizeof(s->vertex_attribs));
+    s->has_custom_vertex_layout = false;
+    s->vs_output_location_mask = 0;
+
+    s->vs_code_addr = 0;
+    s->fs_code_addr = 0;
+    s->cs_code_addr = 0;
+    s->ts_code_addr = 0;
+    s->ms_code_addr = 0;
+    s->vs_shader_func = NULL;
+    s->fs_shader_func = NULL;
+    s->cs_shader_func = NULL;
+    s->ts_shader_func = NULL;
+    s->ms_shader_func = NULL;
+    s->vs_hash = 0;
+    s->fs_hash = 0;
+    s->cs_hash = 0;
+    s->ts_hash = 0;
+    s->ms_hash = 0;
+
+    s->blend_enable = 0;
+    s->blend_src_factor = 0;
+    s->blend_dst_factor = 0;
+    s->blend_op = GPU_BLEND_OP_ADD;
+    s->depth_write_enable = 1;
+    s->primitive_type = GPU_PRIM_TRIANGLES;
+    s->point_size = 1.0f;
+    s->line_width = 1.0f;
+
+    s->dispatch_group_count_x = 0;
+    s->dispatch_group_count_y = 0;
+    s->dispatch_group_count_z = 0;
+    s->dispatch_total_workgroups = 0;
+    s->cs_local_size_x = 0;
+    s->cs_local_size_y = 0;
+    s->cs_local_size_z = 0;
+    s->cs_barrier_count = 0;
+    s->ts_local_size_x = 0;
+    s->ts_local_size_y = 0;
+    s->ts_local_size_z = 0;
+    s->ts_barrier_count = 0;
+    s->ms_local_size_x = 0;
+    s->ms_local_size_y = 0;
+    s->ms_local_size_z = 0;
+    s->ms_barrier_count = 0;
+    s->ms_max_vertices = 0;
+    s->ms_max_primitives = 0;
+    s->ms_output_topology = 0;
+
+    if (s->zbuffer_addr != 0 && s->width > 0 && s->height > 0 &&
+        (uint64_t)s->zbuffer_addr + (uint64_t)s->width * s->height * sizeof(float) <= GPU_VRAM_SIZE) {
+        float *zb = Z_BUFFER(s);
+        for (uint32_t i = 0; i < s->width * s->height; i++) {
+            zb[i] = FLT_MAX;
+        }
+    }
+    qemu_mutex_unlock(&s->render_mutex);
+}
+
 static void gpu_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
 {
     GpuState *s = (GpuState *)opaque;
@@ -719,25 +789,10 @@ static void gpu_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigned siz
     {
     case REG_GPU_MODE_ADDR:
         target_reg = &s->gpu_mode;
-        if (val == GPU_MODE_GOP) {
-            memset(s->texture_desc_addr, 0, sizeof(s->texture_desc_addr));
-            memset(s->textures, 0, sizeof(s->textures));
-            memset(&s->vbo_config, 0, sizeof(s->vbo_config));
-            memset(&s->edge_config, 0, sizeof(s->edge_config));
-            memset(&s->uinform_config, 0, sizeof(s->uinform_config));
-            memset(&s->vertex_attribs, 0, sizeof(s->vertex_attribs));
-            s->has_custom_vertex_layout = false;
-            s->vs_output_location_mask = 0;
-            s->blend_enable = 0;
-            s->blend_src_factor = 0;
-            s->blend_dst_factor = 0;
-            s->blend_op = GPU_BLEND_OP_ADD;
-            s->depth_write_enable = 1;
-            s->primitive_type = GPU_PRIM_TRIANGLES;
-            s->point_size = 1.0f;
-            s->line_width = 1.0f;
-        }
         break;
+    case REG_GPU_RESET_ADDR:
+        gpu_reset_state(s);
+        return;
     case REG_RING_BUFFER_HEAD_ADDR:
         target_reg = &s->ring_buffer_head;
         trigger_command_processor = 1;
@@ -908,6 +963,9 @@ static uint64_t gpu_mmio_read(void *opaque, hwaddr addr, unsigned size)
         break;
     case REG_DMA_CMD_ADDR:
         reg_val = s->dma_cmd;
+        break;
+    case REG_GPU_RESET_ADDR:
+        reg_val = 0;
         break;
     default:
         DEBUG_ASSERT_MSG(0, "GPU MMIO READ: Unhandled base offset 0x%" PRIx64, base_addr);

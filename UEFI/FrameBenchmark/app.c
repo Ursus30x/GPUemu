@@ -207,7 +207,9 @@ EFI_STATUS EFIAPI Test() {
         return Status;
     }
 
+    mGOP3D->GpuInit(mGOP3D);
     TestFrame();
+    mGOP3D->GpuDestroy(mGOP3D);
 
     Print(L"\nPress any key to exit...\n");
     WAIT_FOR_KEYPRESS()

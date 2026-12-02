@@ -3087,6 +3087,8 @@ EFI_STATUS EFIAPI Test(VOID) {
     Print(L"\nAll %u demos completed! Press key to exit...\n", (UINT32)TotalCases);
     WAIT_FOR_KEYPRESS()
 
+#undef RUN_SPIRV_DEMO
+
     DEBUG((EFI_D_INFO, "Test end\n"));
     return EFI_SUCCESS;
 }
