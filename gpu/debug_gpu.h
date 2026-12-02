@@ -107,4 +107,24 @@ static void debug_dump_ubo(void *opaque){}
 
 #endif
 
+#ifdef ASSERTS_ENABLED
+  #define DEBUG_ASSERT(cond) \
+      do { \
+          if (!(cond)) { \
+              printf("[ASSERT FAILED] (%s) at %s:%d (%s)\n", \
+                     #cond, __FILE__, __LINE__, __func__); \
+          } \
+      } while (0)
+  #define DEBUG_ASSERT_MSG(cond, fmt, ...) \
+      do { \
+          if (!(cond)) { \
+              printf("[ASSERT FAILED] (%s) at %s:%d (%s): " fmt "\n", \
+                     #cond, __FILE__, __LINE__, __func__, ##__VA_ARGS__); \
+          } \
+      } while (0)
+#else
+  #define DEBUG_ASSERT(cond)               do {} while (0)
+  #define DEBUG_ASSERT_MSG(cond, fmt, ...) do {} while (0)
+#endif
+
 #endif /* DEBUG_GPU_H */
