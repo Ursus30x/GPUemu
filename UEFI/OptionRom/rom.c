@@ -99,9 +99,10 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
   }
   Private->Handle = NULL;
 
-  // Hardcode FB size
+  // Hardcode FB size & default format
   Private->MainFrameBufferWidth   = 640;
   Private->MainFrameBufferHeight  = 480;
+  Private->MainFrameBufferFormat  = GPU_DEFAULT_PIXEL_FORMAT;
 
   // Open PCI protocol
   Status = gBS->OpenProtocol (
@@ -158,12 +159,27 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
   DEBUG (( EFI_D_INFO, "VRAM is at %x and is %x long\n", Resources->AddrRangeMin, Resources->AddrLen));
 
   // Initalize memory allocator
-  GpuMemoryAllocatorInit(Private->PciIo, Resources->AddrLen, Resources->AddrRangeMin);
+  GpuMemoryAllocatorInit(Private->PciIo, Resources->AddrLen, Resources->AddrRangeMin, &Private->DmaFence);
 
-  // Allocate framebuffer
-  GpuAllocateMemAt(
+  // Reserve page 0 (0x000000) so GPU_NULL_ADDR (0) is never a valid VRAM allocation
+  if (!GpuAllocateMemAt(PAGE_SIZE, 0x000000, "NULL_GUARD")) {
+    DEBUG((EFI_D_ERROR, "Failed to reserve NULL guard page\n"));
+    FreePool(Resources);
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  // Allocate main framebuffer dynamically (non-zero VRAM offset)
+  Private->MainFrameBufferAddr = GpuAllocateMem(
     Private->MainFrameBufferHeight * Private->MainFrameBufferWidth * sizeof(UINT32),
-    0x000000, "FRAMEBUFFER");
+    "FRAMEBUFFER");
+  if (Private->MainFrameBufferAddr == GPU_NO_MEM) {
+    DEBUG((EFI_D_ERROR, "Failed to allocate main framebuffer\n"));
+    FreePool(Resources);
+    return EFI_OUT_OF_RESOURCES;
+  }
+
+  Private->CurrentFrameBufferAddr = Private->MainFrameBufferAddr;
+  GpuMmioWrite32(REG_FRAMEBUFFER_ADDR, Private->MainFrameBufferAddr);
 
   Private->VRAMBaseAddr = Resources->AddrRangeMin;
 
@@ -185,8 +201,8 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
     DEBUG ((EFI_D_ERROR, "Failed to get ParentDevicePath\n"));
     return Status;
   }
-    
-    
+
+
   // what even is this ACPI & why is it required? installing the proto fails otherwise
   ACPI_ADR_DEVICE_PATH      AcpiDeviceNode;
   ZeroMem (&AcpiDeviceNode, sizeof (ACPI_ADR_DEVICE_PATH));
@@ -271,14 +287,14 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
       Private->Handle,
       EFI_OPEN_PROTOCOL_BY_CHILD_CONTROLLER
       );
-    
+
   DEBUG ((EFI_D_INFO, "done1, status=%d\n", Status));
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR, "Failed to reference parent from child\n"));
     return Status;
   }
 
-  gBS->RestoreTPL(OldTpl); 
+  gBS->RestoreTPL(OldTpl);
 
   DEBUG ((EFI_D_INFO, "Driver installation done, status=%d\n", Status));
   return Status;
@@ -320,6 +336,6 @@ EFI_STATUS EFIAPI OptionRomEntry(
       );
 
   ASSERT_EFI_ERROR (Status);
-  
+
   return Status;
 }
