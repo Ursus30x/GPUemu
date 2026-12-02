@@ -163,6 +163,8 @@ VOID TestBlendingSimt(GOP_3D_BLEND_FACTOR srcFactor, GOP_3D_BLEND_FACTOR dstFact
 
     }
 
+    mGOP3D->GpuCmdSync(mGOP3D);
+
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Opaque);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Transparent);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);

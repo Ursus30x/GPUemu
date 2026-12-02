@@ -158,6 +158,7 @@ VOID TestFrame(){
     // SUBMISSION AND RENDER TIMER START
     BenchStart(&RenderTimer, L"Submit & Present");
     mGOP3D->GpuPresent(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
     BenchStop(&RenderTimer);
     // SUBMISSION AND RENDER TIMER END
 
