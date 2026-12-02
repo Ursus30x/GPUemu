@@ -441,10 +441,7 @@ void dispatch_task(RenderTaskType task)
 void gpu_render_primitives_simt(void *opaque, GpuPrimitiveType prim_type, float point_size, float line_width)
 {
     GpuState *gpu = opaque;
-    if (gpu->gpu_mode == GPU_MODE_IDLE)
-    {
-        return;
-    }
+    DEBUG_ASSERT(gpu->gpu_mode != GPU_MODE_IDLE);
     gpu->gpu_mode = GPU_MODE_IDLE;
     
     uint32_t vertex_size = gpu->vbo_config.size;
@@ -586,10 +583,7 @@ void gpu_render_triangles_simt(void *opaque)
 
 void compute_mode(GpuState *gpu)
 {
-    if(gpu->gpu_mode == GPU_MODE_IDLE)
-    {
-        return;
-    }
+    DEBUG_ASSERT(gpu->gpu_mode != GPU_MODE_IDLE);
     gpu->gpu_mode = GPU_MODE_IDLE;
     uint32_t total_wg = gpu->dispatch_total_workgroups;
     uint32_t chunk_wg = (total_wg + NUM_RENDER_THREADS - 1) / NUM_RENDER_THREADS;
@@ -658,8 +652,9 @@ static MeshWorkgroupTask *build_mesh_tasks_from_task_shader(GpuState *gpu, uint3
         uint64_t count = (uint64_t)task_mesh_counts[twg][0] *
                          task_mesh_counts[twg][1] *
                          task_mesh_counts[twg][2];
-        if (count > 0 && total_mesh_wg + count <= 65536)
+        if (count > 0)
         {
+            DEBUG_ASSERT(total_mesh_wg + count <= 65536);
             total_mesh_wg += (uint32_t)count;
         }
     }
@@ -784,18 +779,13 @@ static void dispatch_mesh_rasterization(GpuState *gpu, TransformedVertex *transf
 void gpu_render_mesh_tasks_simt(void *opaque)
 {
     GpuState *gpu = opaque;
-    if (gpu->gpu_mode == GPU_MODE_IDLE || gpu->ms_shader_func == NULL || gpu->fs_shader_func == NULL)
-    {
-        return;
-    }
+    DEBUG_ASSERT(gpu->gpu_mode != GPU_MODE_IDLE &&
+                 gpu->ms_shader_func != NULL &&
+                 gpu->fs_shader_func != NULL);
     gpu->gpu_mode = GPU_MODE_IDLE;
 
     uint32_t total_dispatch_wg = gpu->dispatch_total_workgroups;
-    if (total_dispatch_wg == 0)
-    {
-        gpu->gpu_mode = GPU_MODE_3D;
-        return;
-    }
+    DEBUG_ASSERT(total_dispatch_wg > 0);
 
     uint8_t *task_payloads = NULL;
     uint32_t total_mesh_wg = 0;
@@ -882,10 +872,7 @@ void gpu_render_mesh_tasks_simt(void *opaque)
 void gpu_render_triangles(void *opaque)
 {
     GpuState *gpu = opaque;
-    if(gpu->gpu_mode == GPU_MODE_IDLE)
-    {
-        return;
-    }
+    DEBUG_ASSERT(gpu->gpu_mode != GPU_MODE_IDLE);
     gpu->gpu_mode = GPU_MODE_IDLE;
     
     uint32_t vertex_size = gpu->vbo_config.size;
@@ -927,11 +914,7 @@ void gpu_render_triangles(void *opaque)
 void gpu_render_wireframe(void *opaque)
 {
     GpuState *gpu = opaque;
-    if(gpu->gpu_mode == GPU_MODE_IDLE)
-    {
-        DEBUG_PRINT("[Render Frame] GPU IS IDLE\n");
-        return;
-    }
+    DEBUG_ASSERT(gpu->gpu_mode != GPU_MODE_IDLE);
     gpu->gpu_mode = GPU_MODE_IDLE;
 
     debug_dump_edges(opaque);

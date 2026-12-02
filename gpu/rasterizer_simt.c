@@ -29,47 +29,35 @@ static void bind_resources_to_context(GpuState *gpu, ExecutionContext *ectx)
     bind_ubo_to_context(gpu, ectx);
     for (int slot = 1; slot < MAX_BINDINGS; slot++)
     {
-        if (gpu->texture_desc_addr[slot] != 0 &&
-            gpu->texture_desc_addr[slot] + sizeof(GpuTextureDescriptorVram) <= GPU_VRAM_SIZE)
+        if (gpu->texture_desc_addr[slot] != 0)
         {
+            DEBUG_ASSERT(gpu->texture_desc_addr[slot] + sizeof(GpuTextureDescriptorVram) <= GPU_VRAM_SIZE);
             GpuTextureDescriptorVram *vram_desc = (GpuTextureDescriptorVram *)(gpu->vram_ptr + gpu->texture_desc_addr[slot]);
-            if (vram_desc->data_vram_addr != 0 && vram_desc->data_vram_addr < GPU_VRAM_SIZE)
-            {
-                gpu->textures[slot].data = (void *)(gpu->vram_ptr + vram_desc->data_vram_addr);
-                gpu->textures[slot].width = vram_desc->width;
-                gpu->textures[slot].height = vram_desc->height;
-                gpu->textures[slot].depth = vram_desc->depth;
-                gpu->textures[slot].channels = vram_desc->channels;
-                gpu->textures[slot].dimension = (GpuTextureDimension)vram_desc->dimension;
-                gpu->textures[slot].filter = (FilterMode)vram_desc->filter;
-                gpu->textures[slot].wrap = (WrapMode)vram_desc->wrap;
-                gpu->textures[slot].wrap_u = (WrapMode)vram_desc->wrap_u;
-                gpu->textures[slot].wrap_v = (WrapMode)vram_desc->wrap_v;
-                gpu->textures[slot].wrap_w = (WrapMode)vram_desc->wrap_w;
-                gpu->textures[slot].num_mip_levels = vram_desc->num_mip_levels;
-                gpu->textures[slot].max_anisotropy = vram_desc->max_anisotropy;
-                gpu->textures[slot].min_lod = vram_desc->min_lod;
-                gpu->textures[slot].max_lod = vram_desc->max_lod;
-                gpu->textures[slot].lod_bias = vram_desc->lod_bias;
+            DEBUG_ASSERT(vram_desc->data_vram_addr != 0 && vram_desc->data_vram_addr < GPU_VRAM_SIZE);
+            gpu->textures[slot].data = (void *)(gpu->vram_ptr + vram_desc->data_vram_addr);
+            gpu->textures[slot].width = vram_desc->width;
+            gpu->textures[slot].height = vram_desc->height;
+            gpu->textures[slot].depth = vram_desc->depth;
+            gpu->textures[slot].channels = vram_desc->channels;
+            gpu->textures[slot].dimension = (GpuTextureDimension)vram_desc->dimension;
+            gpu->textures[slot].filter = (FilterMode)vram_desc->filter;
+            gpu->textures[slot].wrap = (WrapMode)vram_desc->wrap;
+            gpu->textures[slot].wrap_u = (WrapMode)vram_desc->wrap_u;
+            gpu->textures[slot].wrap_v = (WrapMode)vram_desc->wrap_v;
+            gpu->textures[slot].wrap_w = (WrapMode)vram_desc->wrap_w;
+            gpu->textures[slot].num_mip_levels = vram_desc->num_mip_levels;
+            gpu->textures[slot].max_anisotropy = vram_desc->max_anisotropy;
+            gpu->textures[slot].min_lod = vram_desc->min_lod;
+            gpu->textures[slot].max_lod = vram_desc->max_lod;
+            gpu->textures[slot].lod_bias = vram_desc->lod_bias;
 
-                for (int lvl = 0; lvl < vram_desc->num_mip_levels && lvl < MAX_MIP_LEVELS; lvl++)
-                {
-                    uint32_t mip_vram = vram_desc->data_vram_addr + vram_desc->mip_vram_addr[lvl];
-                    if (mip_vram < GPU_VRAM_SIZE)
-                    {
-                        gpu->textures[slot].mip_addr[lvl] = (void *)(gpu->vram_ptr + mip_vram);
-                    }
-                    else
-                    {
-                        gpu->textures[slot].mip_addr[lvl] = gpu->textures[slot].data;
-                    }
-                }
-                ectx->binding_buffers[slot] = &gpu->textures[slot];
-            }
-            else
+            for (int lvl = 0; lvl < vram_desc->num_mip_levels && lvl < MAX_MIP_LEVELS; lvl++)
             {
-                ectx->binding_buffers[slot] = NULL;
+                uint32_t mip_vram = vram_desc->data_vram_addr + vram_desc->mip_vram_addr[lvl];
+                DEBUG_ASSERT(mip_vram < GPU_VRAM_SIZE);
+                gpu->textures[slot].mip_addr[lvl] = (void *)(gpu->vram_ptr + mip_vram);
             }
+            ectx->binding_buffers[slot] = &gpu->textures[slot];
         }
         else
         {
@@ -1031,8 +1019,7 @@ void worker_compute_simt_impl(RenderThreadArgs *args)
     GpuState local_gpu = *(args->orig_gpu);
     GpuState *gpu = &local_gpu;
 
-    uint32_t total_wg = gpu->dispatch_total_workgroups;
-    if (total_wg == 0) return;
+    DEBUG_ASSERT(gpu->dispatch_total_workgroups > 0);
 
     uint32_t wg_start = args->start_block;
     uint32_t wg_end = args->end_block;
@@ -1041,10 +1028,8 @@ void worker_compute_simt_impl(RenderThreadArgs *args)
     uint32_t Sy = gpu->cs_local_size_y > 0 ? gpu->cs_local_size_y : 1;
     uint32_t Sz = gpu->cs_local_size_z > 0 ? gpu->cs_local_size_z : 1;
     uint64_t local_count_wide = (uint64_t)Sx * Sy * Sz;
-    if (local_count_wide > UINT32_MAX) {
-        DEBUG_PRINT("[COMPUTE] Local size is too large: (%u, %u, %u)\n", Sx, Sy, Sz);
-        return;
-    }
+    DEBUG_ASSERT_MSG(local_count_wide <= UINT32_MAX,
+                     "[COMPUTE] Local size is too large: (%u, %u, %u)", Sx, Sy, Sz);
     uint32_t local_count = (uint32_t)local_count_wide;
     uint32_t warps_per_wg = (local_count + SIMT_WIDTH - 1) / SIMT_WIDTH;
 
@@ -1101,9 +1086,7 @@ void worker_task_shader_simt_impl(RenderThreadArgs *args)
     GpuState local_gpu = *(args->orig_gpu);
     GpuState *gpu = &local_gpu;
 
-    if (!gpu->ts_shader_func || !args->task_payloads || !args->task_mesh_counts) {
-        return;
-    }
+    DEBUG_ASSERT(gpu->ts_shader_func && args->task_payloads && args->task_mesh_counts);
 
     uint32_t wg_start = args->start_block;
     uint32_t wg_end = args->end_block;
@@ -1112,9 +1095,8 @@ void worker_task_shader_simt_impl(RenderThreadArgs *args)
     uint32_t Sy = gpu->ts_local_size_y > 0 ? gpu->ts_local_size_y : 1;
     uint32_t Sz = gpu->ts_local_size_z > 0 ? gpu->ts_local_size_z : 1;
     uint64_t local_count_wide = (uint64_t)Sx * Sy * Sz;
-    if (local_count_wide > UINT32_MAX) {
-        return;
-    }
+    DEBUG_ASSERT_MSG(local_count_wide <= UINT32_MAX,
+                     "[TASK] Local size is too large: (%u, %u, %u)", Sx, Sy, Sz);
     uint32_t local_count = (uint32_t)local_count_wide;
     uint32_t warps_per_wg = (local_count + SIMT_WIDTH - 1) / SIMT_WIDTH;
 
@@ -1183,9 +1165,7 @@ void worker_mesh_shader_simt_impl(RenderThreadArgs *args)
     GpuState local_gpu = *(args->orig_gpu);
     GpuState *gpu = &local_gpu;
 
-    if (!gpu->ms_shader_func || !args->mesh_tasks || !args->mesh_outputs) {
-        return;
-    }
+    DEBUG_ASSERT(gpu->ms_shader_func && args->mesh_tasks && args->mesh_outputs);
 
     uint32_t wg_start = args->start_block;
     uint32_t wg_end = args->end_block;
@@ -1194,9 +1174,8 @@ void worker_mesh_shader_simt_impl(RenderThreadArgs *args)
     uint32_t Sy = gpu->ms_local_size_y > 0 ? gpu->ms_local_size_y : 1;
     uint32_t Sz = gpu->ms_local_size_z > 0 ? gpu->ms_local_size_z : 1;
     uint64_t local_count_wide = (uint64_t)Sx * Sy * Sz;
-    if (local_count_wide > UINT32_MAX) {
-        return;
-    }
+    DEBUG_ASSERT_MSG(local_count_wide <= UINT32_MAX,
+                     "[MESH] Local size is too large: (%u, %u, %u)", Sx, Sy, Sz);
     uint32_t local_count = (uint32_t)local_count_wide;
     uint32_t warps_per_wg = (local_count + SIMT_WIDTH - 1) / SIMT_WIDTH;
 
