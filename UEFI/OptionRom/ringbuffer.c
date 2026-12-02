@@ -104,7 +104,7 @@ EFI_STATUS EFIAPI GpuRingBufferWaitSpace(IN UINT32 bytesNeeded)
         GpuReadRingTail();
 
         if (++attempts > 100000) {
-            DEBUG((EFI_D_ERROR, "GPU Stuck! Tail: 0x%X Head: 0x%X\n", gpuRingBuffer.ringTail, gpuRingBuffer.ringHead));
+            DEBUG_ASSERT_MSG(0, "GPU Stuck! Tail: 0x%X Head: 0x%X", gpuRingBuffer.ringTail, gpuRingBuffer.ringHead);
             return EFI_TIMEOUT;
         }
     }
