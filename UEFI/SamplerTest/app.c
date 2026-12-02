@@ -147,6 +147,7 @@ VOID TestSampling(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     UINT32 IndexCount = (sizeof(indices) / sizeof(Triangle)) * 2;
 
     // --- Static Asset Transfer ---
+    mGOP3D->GpuInit(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 1);
 
     VRAMADDR hVBO = GPU_NULL_ADDR, hIBO = GPU_NULL_ADDR, hVS = GPU_NULL_ADDR, hFS = GPU_NULL_ADDR;
@@ -224,6 +225,7 @@ VOID TestSampling(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMVP1);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTexData);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTexDesc);
+    mGOP3D->GpuDestroy(mGOP3D);
 
 
 }
@@ -315,6 +317,7 @@ VOID TestVolume3D(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     VRAMADDR hTextureData = GPU_NULL_ADDR;
     VRAMADDR hTextureDesc = GPU_NULL_ADDR;
 
+    mGOP3D->GpuInit(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 1);
     mGOP3D->GpuCmdBegin(mGOP3D);
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, vertices, sizeof(vertices), &hVBO);
@@ -361,6 +364,7 @@ VOID TestVolume3D(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMVP);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTextureData);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTextureDesc);
+    mGOP3D->GpuDestroy(mGOP3D);
 }
 #undef VOLUME_SIZE
 
@@ -458,6 +462,7 @@ EFI_STATUS EFIAPI Test() {
     TestVolume3D(Gop3dFilterLinear, Gop3dWrapMirror);
 
     ResetGop3dDisplayState();
+    mGOP3D->GpuDestroy(mGOP3D);
 
 
 
