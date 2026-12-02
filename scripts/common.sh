@@ -16,8 +16,10 @@ INCLUDE_DIR="$REPO_ROOT/include"
 COMPILER_DIR="$REPO_ROOT/compiler"
 TOOLS_DIR="$REPO_ROOT/tools"
 
-# Shared marker file for tracking the active build configuration
+# Shared marker files for tracking the active build configuration
 MARKER_FILE="$REPO_ROOT/.last_build_type"
+QEMU_DEFINES_MARKER_FILE="$REPO_ROOT/.last_qemu_defines"
+UEFI_DEFINES_MARKER_FILE="$REPO_ROOT/.last_uefi_defines"
 
 # Terminal formatting
 if [ -t 1 ]; then
@@ -80,6 +82,31 @@ parse_build_type() {
             DEBUG|*) echo "DEBUG" ;;
         esac
     fi
+}
+
+# Read/write persisted compiler defines marker files
+get_last_defines() {
+    local marker_file="$1"
+    if [ -f "$marker_file" ]; then
+        cat "$marker_file"
+    fi
+}
+
+set_last_defines() {
+    local marker_file="$1"
+    local defines="$2"
+    printf '%s' "$defines" > "$marker_file"
+}
+
+# Validate and normalize a compiler define (NAME or NAME=VALUE -> -DNAME[=VALUE])
+format_define_flag() {
+    local raw="$1"
+    raw="${raw#-D}"
+    if [[ ! "$raw" =~ ^[A-Za-z_][A-Za-z0-9_]*(=.*)?$ ]]; then
+        log_error "Invalid compiler define: '$1' (expected NAME or NAME=VALUE)"
+        return 1
+    fi
+    echo "-D$raw"
 }
 
 # Safely create a symbolic link (ensures parent dir exists, replaces existing link/file)

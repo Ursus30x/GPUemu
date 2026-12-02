@@ -1,15 +1,12 @@
-#ifdef GPUEPU
-#include "gpu.h"
-#endif
-#ifdef JIT
-#include "jit.h"
-#endif
-//#define DEBUG
-#define DEBUG_VAR __attribute__((unused))
-#ifdef DEBUG
-  #define DEBUG_PRINT(...) printf(__VA_ARGS__)
-  #define DEDUG_MAT
+#ifndef DEBUG_GPU_H
+#define DEBUG_GPU_H
 
+#define DEBUG_VAR __attribute__((unused))
+#ifdef GPU_DEBUG
+  #define DEBUG_PRINT(...) printf(__VA_ARGS__)
+  #define DEBUG_MAT
+
+#ifdef GPU_H
 static void G_GNUC_UNUSED debug_dump_vertices(GpuState *gpu)
 {
     // Resolve the pointer using your macro
@@ -93,10 +90,11 @@ static void G_GNUC_UNUSED debug_dump_ubo(void *opaque)
     }
     DEBUG_PRINT("----------------------------------------------------------\n");
 }
+#endif /* GPU_H */
 
 #else
   #define DEBUG_PRINT(...) {}
-#ifdef GPUEPU
+#ifdef GPU_H
 __attribute__((unused))
 static void debug_dump_vertices(GpuState *gpu){}
 
@@ -105,6 +103,8 @@ static void debug_dump_edges(GpuState *gpu){}
 
 __attribute__((unused))
 static void debug_dump_ubo(void *opaque){}
-#endif
+#endif /* GPU_H */
 
 #endif
+
+#endif /* DEBUG_GPU_H */

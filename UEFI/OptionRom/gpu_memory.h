@@ -6,7 +6,6 @@
 
 #define PAGE_SIZE 64
 #define GPU_NO_MEM 0xFFFFFFFF
-//#define MEM_DEBUG
 
 
 struct GpuMemoryAllocator {
@@ -107,5 +106,8 @@ VOID EFIAPI GpuDebugPrintAllocatorStats(VOID);
 
 // Prints a detailed map of continuous memory blocks (Used vs Free ranges)
 VOID EFIAPI GpuDebugDumpMemoryMap(VOID);
+
+// Prints a snapshot of GPU MMIO registers
+VOID EFIAPI GpuDebugDumpMmio(VOID);
 
 #endif

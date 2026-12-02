@@ -1,4 +1,3 @@
-// #define DEBUG_P_REG
 #include "gpu.h"
 #include "math3d.h"
 #include "renderer.h"
