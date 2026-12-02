@@ -92,6 +92,10 @@ EFI_STATUS EFIAPI GpuVideoControllerDriverStart (
   EFI_TPL OldTpl = gBS->RaiseTPL (TPL_CALLBACK);
 
   DEBUG ((EFI_D_INFO, "UEFI GPU Driver start\n"));
+  DEBUG ((EFI_D_INFO, "[UEFI GPU] Debug messages active\n"));
+#ifdef ASSERTS_ENABLED
+  AsciiPrint ("[UEFI GPU] Assertions active (ASSERTS_ENABLED)\n");
+#endif
 
   Private = AllocateZeroPool(sizeof(GPU_CONTEXT));
   if (Private == NULL) {
