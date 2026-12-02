@@ -30,6 +30,8 @@ gpu/jit/test/test_jit
 # Misc
 shader_output.s
 .last_build_type
+.last_qemu_defines
+.last_uefi_defines
 
 # Python artifacts & caches
 __pycache__/

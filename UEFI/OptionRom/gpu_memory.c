@@ -595,10 +595,9 @@ VOID EFIAPI GpuDebugDumpMemoryMap(VOID)
             ));
 
             if (currentStatus == TRUE) {
-                UINT32 recordedSize = gpuMemAllocator.pageAllocationSizes[startPage];
-                if (recordedSize != count) {
-                    DEBUG ((EFI_D_INFO, "    -> WARNING: Header says %d pages, but found %d contiguous pages!\n", recordedSize, count));
-                }
+                DEBUG_ASSERT_MSG(gpuMemAllocator.pageAllocationSizes[startPage] == count,
+                                 "Header says %d pages, but found %d contiguous pages!",
+                                 gpuMemAllocator.pageAllocationSizes[startPage], count);
             }
 
             // Reset for next block

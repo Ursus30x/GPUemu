@@ -1,4 +1,3 @@
-// #define DEBUG_P_REG
 #include "gpu.h"
 #include "math3d.h"
 #include "renderer.h"
@@ -16,23 +15,19 @@ static bool vga_update_display(void *opaque);
 static void handle_dma(GpuState *s);
 static void process_ring_buffer(GpuState *s);
 
-static int configure_compute_dispatch(GpuState *gpu, uint32_t gx, uint32_t gy, uint32_t gz)
+static void configure_compute_dispatch(GpuState *gpu, uint32_t gx, uint32_t gy, uint32_t gz)
 {
     gx = gx > 0 ? gx : 1;
     gy = gy > 0 ? gy : 1;
     gz = gz > 0 ? gz : 1;
 
     uint64_t total = (uint64_t)gx * gy * gz;
-    if (total > UINT32_MAX) {
-        DEBUG_PRINT("[CMD] Compute dispatch too large: groups (%u, %u, %u)\n", gx, gy, gz);
-        return 0;
-    }
+    DEBUG_ASSERT_MSG(total <= UINT32_MAX, "[CMD] Compute dispatch too large: groups (%u, %u, %u)", gx, gy, gz);
 
     gpu->dispatch_group_count_x = gx;
     gpu->dispatch_group_count_y = gy;
     gpu->dispatch_group_count_z = gz;
     gpu->dispatch_total_workgroups = (uint32_t)total;
-    return 1;
 }
 
 /* Thread Worker Functions */
@@ -164,10 +159,8 @@ static void handle_dma_internal(GpuState *s, bool signal_interrupt)
     PCIDevice *pdev = PCI_DEVICE(s);
 
     // Check if bus mastering is enabled
-    if (!(pdev->config[PCI_COMMAND] & PCI_COMMAND_MASTER)) {
-        fprintf(stderr, "GPU DMA: Error: Driver attempted DMA while Bus Mastering is disabled!\n");
-        return;
-    }
+    DEBUG_ASSERT_MSG(pdev->config[PCI_COMMAND] & PCI_COMMAND_MASTER,
+                     "GPU DMA: Driver attempted DMA while Bus Mastering is disabled!");
 
     // Read MMIO registers
     const uint8_t direction = (s->dma_cmd >> 1) & 1;
@@ -175,11 +168,9 @@ static void handle_dma_internal(GpuState *s, bool signal_interrupt)
     const uint32_t vram_offset = s->dma_vram;
     const uint32_t size = s->dma_size;
 
-
-    if (vram_offset + size > GPU_VRAM_SIZE) {
-        fprintf(stderr, "GPU DMA: Error: Transfer exceeds VRAM size!\n");
-        return;
-    }
+    DEBUG_ASSERT_MSG((uint64_t)vram_offset + size <= GPU_VRAM_SIZE,
+                     "GPU DMA: Transfer exceeds VRAM size (offset=0x%x, size=0x%x)!",
+                     vram_offset, size);
 
     // Determine transfer direction
     if (direction == GPU_DMA_CMD_FROM_VRAM)
@@ -232,16 +223,12 @@ static void set_gpu_fb_target(GpuState *gpu, const SetFramebufferPayload *cfg,
     uint32_t fb_addr = cfg->fb_addr;
     uint32_t width   = cfg->width;
     uint32_t height  = cfg->height;
-    if (fb_addr == 0 || width == 0 || height == 0) {
-        DEBUG_PRINT("[CMD] Invalid framebuffer config: addr=0x%x, %ux%u\n", fb_addr, width, height);
-        return;
-    }
-    uint64_t fb_bytes = (uint64_t)width * (uint64_t)height * sizeof(uint32_t);
-    if ((uint64_t)fb_addr + fb_bytes > GPU_VRAM_SIZE) {
-        DEBUG_PRINT("[CMD] Framebuffer config out of VRAM bounds: addr=0x%x, size=%" PRIu64 "\n",
-                    fb_addr, fb_bytes);
-        return;
-    }
+    DEBUG_ASSERT_MSG(fb_addr != 0 && width > 0 && height > 0,
+                     "[CMD] Invalid framebuffer config: addr=0x%x, %ux%u", fb_addr, width, height);
+    DEBUG_VAR uint64_t fb_bytes = (uint64_t)width * (uint64_t)height * sizeof(uint32_t);
+    DEBUG_ASSERT_MSG((uint64_t)fb_addr + fb_bytes <= GPU_VRAM_SIZE,
+                     "[CMD] Framebuffer config out of VRAM bounds: addr=0x%x, size=%" PRIu64,
+                     fb_addr, fb_bytes);
     qemu_mutex_lock(&gpu->render_mutex);
     *out_addr = fb_addr;
     *out_w    = width;
@@ -251,7 +238,7 @@ static void set_gpu_fb_target(GpuState *gpu, const SetFramebufferPayload *cfg,
 
 static void execute_command(GpuState *gpu, Command *cmd)
 {
-    if(gpu->gpu_mode == GPU_MODE_GOP)return;
+    DEBUG_ASSERT(gpu->gpu_mode != GPU_MODE_GOP);
     switch (cmd->opcode)
     {
     case CMD_CLEAR_FRAMEBUFFER:
@@ -289,45 +276,43 @@ static void execute_command(GpuState *gpu, Command *cmd)
         case STATE_ID_VERTEX_SHADER_PTR:
         {   DEBUG_PRINT("[CMD] Vertex shader config\n");
             gpu->vs_code_addr = cmd->payload.state.value.shader_ptrs.vs_addr;
-            if(!gpu->use_legacy_asm && gpu->vs_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE)
+            if (!gpu->use_legacy_asm)
             {
+                DEBUG_ASSERT(gpu->vs_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE);
                 void* shader = gpu->vram_ptr + gpu->vs_code_addr;
                 uint32_t size = *((uint32_t *)shader);
-                if (size > 0 && gpu->vs_code_addr + sizeof(uint32_t) + size <= GPU_VRAM_SIZE)
+                DEBUG_ASSERT(size > 0 && gpu->vs_code_addr + sizeof(uint32_t) + size <= GPU_VRAM_SIZE);
+                uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
+                uint32_t hash = compute_shader_hash(shader_code, size / 4);
+                if (gpu->vs_shader_func == NULL || gpu->vs_hash != hash)
                 {
-                    uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
-                    uint32_t hash = compute_shader_hash(shader_code, size / 4);
-                    if (gpu->vs_shader_func == NULL || gpu->vs_hash != hash)
-                    {
-                        free_jit(&gpu->jit_ctx_vs); 
-                        init_jit(&gpu->jit_ctx_vs, VERTEX_SHADER); 
-                        gpu->vs_shader_func = jit_compile_spirv(&gpu->jit_ctx_vs, shader_code, size / 4);
-                        gpu->vs_output_location_mask = gpu->jit_ctx_vs.output_location_mask;
-                        gpu->vs_hash = hash;
-                    }
+                    free_jit(&gpu->jit_ctx_vs);
+                    init_jit(&gpu->jit_ctx_vs, VERTEX_SHADER);
+                    gpu->vs_shader_func = jit_compile_spirv(&gpu->jit_ctx_vs, shader_code, size / 4);
+                    gpu->vs_output_location_mask = gpu->jit_ctx_vs.output_location_mask;
+                    gpu->vs_hash = hash;
                 }
             }
             break;
         }
         case STATE_ID_FRAGMENT_SHADER_PTR:
-        {   
+        {
             DEBUG_PRINT("[CMD] Fragment shader config\n");
             gpu->fs_code_addr = cmd->payload.state.value.shader_ptrs.fs_addr;
-            if(!gpu->use_legacy_asm && gpu->fs_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE)
+            if (!gpu->use_legacy_asm)
             {
+                DEBUG_ASSERT(gpu->fs_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE);
                 void* shader = gpu->vram_ptr + gpu->fs_code_addr;
                 uint32_t size = *((uint32_t *)shader);
-                if (size > 0 && gpu->fs_code_addr + sizeof(uint32_t) + size <= GPU_VRAM_SIZE)
+                DEBUG_ASSERT(size > 0 && gpu->fs_code_addr + sizeof(uint32_t) + size <= GPU_VRAM_SIZE);
+                uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
+                uint32_t hash = compute_shader_hash(shader_code, size / 4);
+                if (gpu->fs_shader_func == NULL || gpu->fs_hash != hash)
                 {
-                    uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
-                    uint32_t hash = compute_shader_hash(shader_code, size / 4);
-                    if (gpu->fs_shader_func == NULL || gpu->fs_hash != hash)
-                    {
-                        free_jit(&gpu->jit_ctx_fs); 
-                        init_jit(&gpu->jit_ctx_fs, FRAGMENT_SHADER); 
-                        gpu->fs_shader_func = jit_compile_spirv(&gpu->jit_ctx_fs, shader_code, size / 4);
-                        gpu->fs_hash = hash;
-                    }
+                    free_jit(&gpu->jit_ctx_fs);
+                    init_jit(&gpu->jit_ctx_fs, FRAGMENT_SHADER);
+                    gpu->fs_shader_func = jit_compile_spirv(&gpu->jit_ctx_fs, shader_code, size / 4);
+                    gpu->fs_hash = hash;
                 }
             }
             break;
@@ -337,39 +322,37 @@ static void execute_command(GpuState *gpu, Command *cmd)
             uint32_t slot = cmd->payload.state.value.texture_config.binding_slot;
             uint32_t desc_addr = cmd->payload.state.value.texture_config.desc_vram_addr;
             DEBUG_PRINT("[CMD] Texture config: slot %u, desc_addr 0x%x\n", slot, desc_addr);
-            if (slot < MAX_BINDINGS) {
-                gpu->texture_desc_addr[slot] = desc_addr;
-                if (desc_addr != 0 && desc_addr + sizeof(GpuTextureDescriptorVram) <= GPU_VRAM_SIZE) 
+            DEBUG_ASSERT(slot < MAX_BINDINGS);
+            gpu->texture_desc_addr[slot] = desc_addr;
+            if (desc_addr != 0)
+            {
+                DEBUG_ASSERT(desc_addr + sizeof(GpuTextureDescriptorVram) <= GPU_VRAM_SIZE);
+                GpuTextureDescriptorVram *vram_desc = (GpuTextureDescriptorVram *)(gpu->vram_ptr + desc_addr);
+                DEBUG_ASSERT(vram_desc->data_vram_addr != 0 && vram_desc->data_vram_addr < GPU_VRAM_SIZE);
+                gpu->textures[slot].data = (void *)(gpu->vram_ptr + vram_desc->data_vram_addr);
+                gpu->textures[slot].width = vram_desc->width;
+                gpu->textures[slot].height = vram_desc->height;
+                gpu->textures[slot].channels = vram_desc->channels;
+                gpu->textures[slot].depth = vram_desc->depth;
+                gpu->textures[slot].dimension = (GpuTextureDimension)vram_desc->dimension;
+                gpu->textures[slot].filter = (FilterMode)vram_desc->filter;
+                gpu->textures[slot].wrap = (WrapMode)vram_desc->wrap;
+                gpu->textures[slot].wrap_u = (WrapMode)vram_desc->wrap_u;
+                gpu->textures[slot].wrap_v = (WrapMode)vram_desc->wrap_v;
+                gpu->textures[slot].wrap_w = (WrapMode)vram_desc->wrap_w;
+                gpu->textures[slot].num_mip_levels = vram_desc->num_mip_levels;
+                gpu->textures[slot].max_anisotropy = vram_desc->max_anisotropy;
+                gpu->textures[slot].min_lod = vram_desc->min_lod;
+                gpu->textures[slot].max_lod = vram_desc->max_lod;
+                gpu->textures[slot].lod_bias = vram_desc->lod_bias;
+                for (int lvl = 0; lvl < vram_desc->num_mip_levels && lvl < MAX_MIP_LEVELS; lvl++)
                 {
-                    GpuTextureDescriptorVram *vram_desc = (GpuTextureDescriptorVram *)(gpu->vram_ptr + desc_addr);
-                    gpu->textures[slot].data = (vram_desc->data_vram_addr != 0 && vram_desc->data_vram_addr < GPU_VRAM_SIZE)
-                                                ? (void *)(gpu->vram_ptr + vram_desc->data_vram_addr)
-                                                : NULL;
-                    gpu->textures[slot].width = vram_desc->width;
-                    gpu->textures[slot].height = vram_desc->height;
-                    gpu->textures[slot].channels = vram_desc->channels;
-                    gpu->textures[slot].depth = vram_desc->depth;
-                    gpu->textures[slot].dimension = (GpuTextureDimension)vram_desc->dimension;
-                    gpu->textures[slot].filter = (FilterMode)vram_desc->filter;
-                    gpu->textures[slot].wrap = (WrapMode)vram_desc->wrap;
-                    gpu->textures[slot].wrap_u = (WrapMode)vram_desc->wrap_u;
-                    gpu->textures[slot].wrap_v = (WrapMode)vram_desc->wrap_v;
-                    gpu->textures[slot].wrap_w = (WrapMode)vram_desc->wrap_w;
-                    gpu->textures[slot].num_mip_levels = vram_desc->num_mip_levels;
-                    gpu->textures[slot].max_anisotropy = vram_desc->max_anisotropy;
-                    gpu->textures[slot].min_lod = vram_desc->min_lod;
-                    gpu->textures[slot].max_lod = vram_desc->max_lod;
-                    gpu->textures[slot].lod_bias = vram_desc->lod_bias;
-                    for (int lvl = 0; lvl < vram_desc->num_mip_levels && lvl < MAX_MIP_LEVELS; lvl++)
-                    {
-                        uint32_t mip_vram = vram_desc->data_vram_addr + vram_desc->mip_vram_addr[lvl];
-                        gpu->textures[slot].mip_addr[lvl] = (void *)(gpu->vram_ptr + mip_vram);
-                    }
-
-
-                } else {
-                    memset(&gpu->textures[slot], 0, sizeof(TextureSamplerDescriptor));
+                    uint32_t mip_vram = vram_desc->data_vram_addr + vram_desc->mip_vram_addr[lvl];
+                    DEBUG_ASSERT(mip_vram < GPU_VRAM_SIZE);
+                    gpu->textures[slot].mip_addr[lvl] = (void *)(gpu->vram_ptr + mip_vram);
                 }
+            } else {
+                memset(&gpu->textures[slot], 0, sizeof(TextureSamplerDescriptor));
             }
             break;
         }
@@ -408,27 +391,23 @@ static void execute_command(GpuState *gpu, Command *cmd)
         {
             DEBUG_PRINT("[CMD] Compute shader config\n");
             gpu->cs_code_addr = cmd->payload.state.value.shader_ptrs.cs_addr;
-            if (gpu->cs_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE)
+            DEBUG_ASSERT(gpu->cs_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE);
+            void* shader = gpu->vram_ptr + gpu->cs_code_addr;
+            uint32_t size = *((uint32_t *)shader);
+            DEBUG_ASSERT(size > 0 && (size % sizeof(uint32_t)) == 0 &&
+                         size <= GPU_VRAM_SIZE - gpu->cs_code_addr - sizeof(uint32_t));
+            uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
+            uint32_t hash = compute_shader_hash(shader_code, size / 4);
+            if (gpu->cs_shader_func == NULL || gpu->cs_hash != hash)
             {
-                void* shader = gpu->vram_ptr + gpu->cs_code_addr;
-                uint32_t size = *((uint32_t *)shader);
-                if (size > 0 && (size % sizeof(uint32_t)) == 0 &&
-                    size <= GPU_VRAM_SIZE - gpu->cs_code_addr - sizeof(uint32_t))
-                {
-                    uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
-                    uint32_t hash = compute_shader_hash(shader_code, size / 4);
-                    if (gpu->cs_shader_func == NULL || gpu->cs_hash != hash)
-                    {
-                        free_jit(&gpu->jit_ctx_cs); 
-                        init_jit(&gpu->jit_ctx_cs, COMPUTE_SHADER); 
-                        gpu->cs_shader_func = jit_compile_spirv(&gpu->jit_ctx_cs, shader_code, size / 4);
-                        gpu->cs_hash = hash;
-                        gpu->cs_local_size_x = gpu->jit_ctx_cs.shader_info.local_size_x;
-                        gpu->cs_local_size_y = gpu->jit_ctx_cs.shader_info.local_size_y;
-                        gpu->cs_local_size_z = gpu->jit_ctx_cs.shader_info.local_size_z;
-                        gpu->cs_barrier_count = gpu->jit_ctx_cs.shader_info.barrier_count;
-                    }
-                }
+                free_jit(&gpu->jit_ctx_cs);
+                init_jit(&gpu->jit_ctx_cs, COMPUTE_SHADER);
+                gpu->cs_shader_func = jit_compile_spirv(&gpu->jit_ctx_cs, shader_code, size / 4);
+                gpu->cs_hash = hash;
+                gpu->cs_local_size_x = gpu->jit_ctx_cs.shader_info.local_size_x;
+                gpu->cs_local_size_y = gpu->jit_ctx_cs.shader_info.local_size_y;
+                gpu->cs_local_size_z = gpu->jit_ctx_cs.shader_info.local_size_z;
+                gpu->cs_barrier_count = gpu->jit_ctx_cs.shader_info.barrier_count;
             }
             break;
         }
@@ -436,12 +415,10 @@ static void execute_command(GpuState *gpu, Command *cmd)
         {
             SsboConfigPayload ssbo = cmd->payload.state.value.ssbo_config;
             DEBUG_PRINT("[CMD] SSBO config: binding %u, addr 0x%x, size %u\n", ssbo.binding, ssbo.addr, ssbo.size);
-            if (ssbo.binding < MAX_BINDINGS)
-            {
-                gpu->ssbo_config[ssbo.binding].addr = ssbo.addr;
-                gpu->ssbo_config[ssbo.binding].size = ssbo.size;
-                gpu->ssbo_config[ssbo.binding].element_type = D_TYPE_UINT32;
-            }
+            DEBUG_ASSERT(ssbo.binding < MAX_BINDINGS);
+            gpu->ssbo_config[ssbo.binding].addr = ssbo.addr;
+            gpu->ssbo_config[ssbo.binding].size = ssbo.size;
+            gpu->ssbo_config[ssbo.binding].element_type = D_TYPE_UINT32;
             break;
         }
         case STATE_ID_VERTEX_ATTRIB_CONFIG:
@@ -460,26 +437,25 @@ static void execute_command(GpuState *gpu, Command *cmd)
                 gpu->ts_shader_func = NULL;
                 gpu->ts_hash = 0;
             }
-            else if (gpu->ts_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE)
+            else
             {
+                DEBUG_ASSERT(gpu->ts_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE);
                 void* shader = gpu->vram_ptr + gpu->ts_code_addr;
                 uint32_t size = *((uint32_t *)shader);
-                if (size > 0 && (size % sizeof(uint32_t)) == 0 &&
-                    size <= GPU_VRAM_SIZE - gpu->ts_code_addr - sizeof(uint32_t))
+                DEBUG_ASSERT(size > 0 && (size % sizeof(uint32_t)) == 0 &&
+                             size <= GPU_VRAM_SIZE - gpu->ts_code_addr - sizeof(uint32_t));
+                uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
+                uint32_t hash = compute_shader_hash(shader_code, size / 4);
+                if (gpu->ts_shader_func == NULL || gpu->ts_hash != hash)
                 {
-                    uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
-                    uint32_t hash = compute_shader_hash(shader_code, size / 4);
-                    if (gpu->ts_shader_func == NULL || gpu->ts_hash != hash)
-                    {
-                        free_jit(&gpu->jit_ctx_ts);
-                        init_jit(&gpu->jit_ctx_ts, TASK_SHADER);
-                        gpu->ts_shader_func = jit_compile_spirv(&gpu->jit_ctx_ts, shader_code, size / 4);
-                        gpu->ts_hash = hash;
-                        gpu->ts_local_size_x = gpu->jit_ctx_ts.shader_info.local_size_x;
-                        gpu->ts_local_size_y = gpu->jit_ctx_ts.shader_info.local_size_y;
-                        gpu->ts_local_size_z = gpu->jit_ctx_ts.shader_info.local_size_z;
-                        gpu->ts_barrier_count = gpu->jit_ctx_ts.shader_info.barrier_count;
-                    }
+                    free_jit(&gpu->jit_ctx_ts);
+                    init_jit(&gpu->jit_ctx_ts, TASK_SHADER);
+                    gpu->ts_shader_func = jit_compile_spirv(&gpu->jit_ctx_ts, shader_code, size / 4);
+                    gpu->ts_hash = hash;
+                    gpu->ts_local_size_x = gpu->jit_ctx_ts.shader_info.local_size_x;
+                    gpu->ts_local_size_y = gpu->jit_ctx_ts.shader_info.local_size_y;
+                    gpu->ts_local_size_z = gpu->jit_ctx_ts.shader_info.local_size_z;
+                    gpu->ts_barrier_count = gpu->jit_ctx_ts.shader_info.barrier_count;
                 }
             }
             break;
@@ -493,29 +469,28 @@ static void execute_command(GpuState *gpu, Command *cmd)
                 gpu->ms_shader_func = NULL;
                 gpu->ms_hash = 0;
             }
-            else if (gpu->ms_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE)
+            else
             {
+                DEBUG_ASSERT(gpu->ms_code_addr + sizeof(uint32_t) <= GPU_VRAM_SIZE);
                 void* shader = gpu->vram_ptr + gpu->ms_code_addr;
                 uint32_t size = *((uint32_t *)shader);
-                if (size > 0 && (size % sizeof(uint32_t)) == 0 &&
-                    size <= GPU_VRAM_SIZE - gpu->ms_code_addr - sizeof(uint32_t))
+                DEBUG_ASSERT(size > 0 && (size % sizeof(uint32_t)) == 0 &&
+                             size <= GPU_VRAM_SIZE - gpu->ms_code_addr - sizeof(uint32_t));
+                uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
+                uint32_t hash = compute_shader_hash(shader_code, size / 4);
+                if (gpu->ms_shader_func == NULL || gpu->ms_hash != hash)
                 {
-                    uint32_t* shader_code = ((uint32_t *)(shader + sizeof(uint32_t)));
-                    uint32_t hash = compute_shader_hash(shader_code, size / 4);
-                    if (gpu->ms_shader_func == NULL || gpu->ms_hash != hash)
-                    {
-                        free_jit(&gpu->jit_ctx_ms);
-                        init_jit(&gpu->jit_ctx_ms, MESH_SHADER);
-                        gpu->ms_shader_func = jit_compile_spirv(&gpu->jit_ctx_ms, shader_code, size / 4);
-                        gpu->ms_hash = hash;
-                        gpu->ms_local_size_x = gpu->jit_ctx_ms.shader_info.local_size_x;
-                        gpu->ms_local_size_y = gpu->jit_ctx_ms.shader_info.local_size_y;
-                        gpu->ms_local_size_z = gpu->jit_ctx_ms.shader_info.local_size_z;
-                        gpu->ms_barrier_count = gpu->jit_ctx_ms.shader_info.barrier_count;
-                        gpu->ms_max_vertices = gpu->jit_ctx_ms.shader_info.max_output_vertices;
-                        gpu->ms_max_primitives = gpu->jit_ctx_ms.shader_info.max_output_primitives;
-                        gpu->ms_output_topology = gpu->jit_ctx_ms.shader_info.output_topology;
-                    }
+                    free_jit(&gpu->jit_ctx_ms);
+                    init_jit(&gpu->jit_ctx_ms, MESH_SHADER);
+                    gpu->ms_shader_func = jit_compile_spirv(&gpu->jit_ctx_ms, shader_code, size / 4);
+                    gpu->ms_hash = hash;
+                    gpu->ms_local_size_x = gpu->jit_ctx_ms.shader_info.local_size_x;
+                    gpu->ms_local_size_y = gpu->jit_ctx_ms.shader_info.local_size_y;
+                    gpu->ms_local_size_z = gpu->jit_ctx_ms.shader_info.local_size_z;
+                    gpu->ms_barrier_count = gpu->jit_ctx_ms.shader_info.barrier_count;
+                    gpu->ms_max_vertices = gpu->jit_ctx_ms.shader_info.max_output_vertices;
+                    gpu->ms_max_primitives = gpu->jit_ctx_ms.shader_info.max_output_primitives;
+                    gpu->ms_output_topology = gpu->jit_ctx_ms.shader_info.output_topology;
                 }
             }
             break;
@@ -540,28 +515,23 @@ static void execute_command(GpuState *gpu, Command *cmd)
         uint32_t gz = cmd->payload.dispatch.group_count_z;
         DEBUG_PRINT("[CMD] Dispatch Compute: groups (%u, %u, %u)\n", gx, gy, gz);
 
-        if (configure_compute_dispatch(gpu, gx, gy, gz)) {
-            compute_mode(gpu);
-        }
+        configure_compute_dispatch(gpu, gx, gy, gz);
+        compute_mode(gpu);
         break;
     }
 
     case CMD_DISPATCH_INDIRECT:
     {
         uint32_t offset = cmd->payload.dispatch_indirect.indirect_offset;
-        uint32_t gx = 1, gy = 1, gz = 1;
-        if (offset <= GPU_VRAM_SIZE - sizeof(DispatchPayload))
-        {
-            DispatchPayload *indirect_params = (DispatchPayload *)(gpu->vram_ptr + offset);
-            gx = indirect_params->group_count_x;
-            gy = indirect_params->group_count_y;
-            gz = indirect_params->group_count_z;
-        }
+        DEBUG_ASSERT(offset <= GPU_VRAM_SIZE - sizeof(DispatchPayload));
+        DispatchPayload *indirect_params = (DispatchPayload *)(gpu->vram_ptr + offset);
+        uint32_t gx = indirect_params->group_count_x;
+        uint32_t gy = indirect_params->group_count_y;
+        uint32_t gz = indirect_params->group_count_z;
         DEBUG_PRINT("[CMD] Dispatch Indirect Compute: offset 0x%x, groups (%u, %u, %u)\n", offset, gx, gy, gz);
 
-        if (configure_compute_dispatch(gpu, gx, gy, gz)) {
-            compute_mode(gpu);
-        }
+        configure_compute_dispatch(gpu, gx, gy, gz);
+        compute_mode(gpu);
         break;
     }
 
@@ -572,7 +542,8 @@ static void execute_command(GpuState *gpu, Command *cmd)
         uint32_t gz = cmd->payload.draw_mesh_tasks.group_count_z;
         DEBUG_PRINT("[CMD] Draw Mesh Tasks: groups (%u, %u, %u)\n", gx, gy, gz);
 
-        if (gx > 0 && gy > 0 && gz > 0 && configure_compute_dispatch(gpu, gx, gy, gz)) {
+        if (gx > 0 && gy > 0 && gz > 0) {
+            configure_compute_dispatch(gpu, gx, gy, gz);
             gpu_render_mesh_tasks_simt(gpu);
         }
         break;
@@ -581,17 +552,15 @@ static void execute_command(GpuState *gpu, Command *cmd)
     case CMD_DRAW_MESH_TASKS_INDIRECT:
     {
         uint32_t offset = cmd->payload.draw_mesh_tasks_indirect.indirect_offset;
-        uint32_t gx = 0, gy = 0, gz = 0;
-        if (offset <= GPU_VRAM_SIZE - sizeof(DrawMeshTasksPayload))
-        {
-            DrawMeshTasksPayload *indirect_params = (DrawMeshTasksPayload *)(gpu->vram_ptr + offset);
-            gx = indirect_params->group_count_x;
-            gy = indirect_params->group_count_y;
-            gz = indirect_params->group_count_z;
-        }
+        DEBUG_ASSERT(offset <= GPU_VRAM_SIZE - sizeof(DrawMeshTasksPayload));
+        DrawMeshTasksPayload *indirect_params = (DrawMeshTasksPayload *)(gpu->vram_ptr + offset);
+        uint32_t gx = indirect_params->group_count_x;
+        uint32_t gy = indirect_params->group_count_y;
+        uint32_t gz = indirect_params->group_count_z;
         DEBUG_PRINT("[CMD] Draw Mesh Tasks Indirect: offset 0x%x, groups (%u, %u, %u)\n", offset, gx, gy, gz);
 
-        if (gx > 0 && gy > 0 && gz > 0 && configure_compute_dispatch(gpu, gx, gy, gz)) {
+        if (gx > 0 && gy > 0 && gz > 0) {
+            configure_compute_dispatch(gpu, gx, gy, gz);
             gpu_render_mesh_tasks_simt(gpu);
         }
         break;
@@ -600,22 +569,18 @@ static void execute_command(GpuState *gpu, Command *cmd)
     case CMD_BLIT_IMAGE:
     {
         BlitImagePayload *b = &cmd->payload.blit_image;
-        if (b->src_addr == 0 || b->dst_addr == 0 ||
-            b->src_width == 0 || b->src_height == 0 ||
-            b->dst_width == 0 || b->dst_height == 0) {
-            DEBUG_PRINT("[CMD] Invalid blit params: src=0x%x (%ux%u), dst=0x%x (%ux%u)\n",
-                        b->src_addr, b->src_width, b->src_height,
-                        b->dst_addr, b->dst_width, b->dst_height);
-            break;
-        }
+        DEBUG_ASSERT_MSG(b->src_addr != 0 && b->dst_addr != 0 &&
+                         b->src_width > 0 && b->src_height > 0 &&
+                         b->dst_width > 0 && b->dst_height > 0,
+                         "[CMD] Invalid blit params: src=0x%x (%ux%u), dst=0x%x (%ux%u)",
+                         b->src_addr, b->src_width, b->src_height,
+                         b->dst_addr, b->dst_width, b->dst_height);
         uint64_t src_bytes = (uint64_t)b->src_width * (uint64_t)b->src_height * sizeof(uint32_t);
-        uint64_t dst_bytes = (uint64_t)b->dst_width * (uint64_t)b->dst_height * sizeof(uint32_t);
-        if ((uint64_t)b->src_addr + src_bytes > GPU_VRAM_SIZE ||
-            (uint64_t)b->dst_addr + dst_bytes > GPU_VRAM_SIZE) {
-            DEBUG_PRINT("[CMD] Blit out of VRAM bounds: src=0x%x (%" PRIu64 "), dst=0x%x (%" PRIu64 ")\n",
-                        b->src_addr, src_bytes, b->dst_addr, dst_bytes);
-            break;
-        }
+        DEBUG_VAR uint64_t dst_bytes = (uint64_t)b->dst_width * (uint64_t)b->dst_height * sizeof(uint32_t);
+        DEBUG_ASSERT_MSG((uint64_t)b->src_addr + src_bytes <= GPU_VRAM_SIZE &&
+                         (uint64_t)b->dst_addr + dst_bytes <= GPU_VRAM_SIZE,
+                         "[CMD] Blit out of VRAM bounds: src=0x%x (%" PRIu64 "), dst=0x%x (%" PRIu64 ")",
+                         b->src_addr, src_bytes, b->dst_addr, dst_bytes);
         uint32_t *src = (uint32_t *)(gpu->vram_ptr + b->src_addr);
         uint32_t *dst = (uint32_t *)(gpu->vram_ptr + b->dst_addr);
         qemu_mutex_lock(&gpu->render_mutex);
@@ -695,17 +660,13 @@ static void process_ring_buffer(GpuState *s)
     uint32_t head     = s->ring_buffer_head;
     uint32_t tail     = s->ring_buffer_tail;
 
-    // Check if ring buffer is initalized
-    if (rb_start == 0 || rb_end <= rb_start) {
-        return;
-    }
+    // Check if ring buffer is initialized
+    DEBUG_ASSERT(rb_start != 0 && rb_end > rb_start);
 
-    // Check if rb is within bounds (sanity check)
-    if (tail < rb_start || tail >= rb_end) {
-        DEBUG_PRINT("[GPU ERROR] Tail (0x%x) out of bounds [0x%x - 0x%x]. Resetting to Start.\n",
-            tail, rb_start, rb_end);
-        tail = rb_start;
-    }
+    // Check if rb is within bounds
+    DEBUG_ASSERT_MSG(tail >= rb_start && tail < rb_end,
+                     "[GPU ERROR] Tail (0x%x) out of bounds [0x%x - 0x%x]",
+                     tail, rb_start, rb_end);
 
     // If both head and tail are at the same address then rb is idle
     if (head == tail) {
@@ -841,21 +802,18 @@ static void gpu_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigned siz
         trigger_dma = 1;
         break;
     case REG_GPU_TIME_ADDR:
-        fprintf(stderr, "GPU MMIO WRITE: Warning: Attempted write to read-only GPU_TIME at 0x%" PRIx64 "\n", addr);
+        DEBUG_ASSERT_MSG(0, "GPU MMIO WRITE: Attempted write to read-only GPU_TIME at 0x%" PRIx64, addr);
         return;
 
     default:
-        fprintf(stderr, "GPU MMIO WRITE: Unhandled base offset 0x%" PRIx64 " (val: 0x%lx, size: %u)\n", base_addr, val, size);
+        DEBUG_ASSERT_MSG(0, "GPU MMIO WRITE: Unhandled base offset 0x%" PRIx64 " (val: 0x%lx, size: %u)", base_addr, val, size);
         return;
     }
 
     if (target_reg)
     {
-        if (offset_in_word + size > 4)
-        {
-            fprintf(stderr, "GPU MMIO WRITE: Misaligned write crossing 32-bit boundary at 0x%" PRIx64 "\n", addr);
-            return;
-        }
+        DEBUG_ASSERT_MSG(offset_in_word + size <= 4,
+                         "GPU MMIO WRITE: Misaligned write crossing 32-bit boundary at 0x%" PRIx64, addr);
 
         update_32bit_register(target_reg, offset_in_word, val, size);
         gpu_print_mmio(s);
@@ -953,8 +911,9 @@ static uint64_t gpu_mmio_read(void *opaque, hwaddr addr, unsigned size)
         reg_val = s->dma_cmd;
         break;
     default:
-        fprintf(stderr, "GPU MMIO READ: Unhandled base offset 0x%" PRIx64 "\n", base_addr);
-        return 0;
+        DEBUG_ASSERT_MSG(0, "GPU MMIO READ: Unhandled base offset 0x%" PRIx64, base_addr);
+        reg_val = 0;
+        break;
     }
 
     uint64_t result = (reg_val >> (offset_in_word * 8)) & ((1ULL << (size * 8)) - 1);
@@ -1047,6 +1006,10 @@ static void gpu_class_init(ObjectClass *class, const void *data)
 static void pci_gpu_realize(PCIDevice *pdev, Error **errp)
 {
     DEBUG_PRINT("pci_gpu_realize\n");
+    DEBUG_PRINT("[GPU] Debug messages active (GPU_DEBUG)\n");
+#ifdef ASSERTS_ENABLED
+    printf("[GPU] Assertions active (ASSERTS_ENABLED)\n");
+#endif
 
 
     GpuState *gpu = GPU(pdev);

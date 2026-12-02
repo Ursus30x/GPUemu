@@ -716,33 +716,27 @@ void handle_op_variable(JitContext* ctx, uint32_t res_id, uint32_t type_id, uint
             ctx->output_location_mask |= 1u << deco->location;
         }
 
-        if (ctx->global_count < MAX_GLOBALS) 
+        DEBUG_ASSERT_MSG(ctx->global_count < MAX_GLOBALS, "Exceeded MAX_GLOBALS");
+        uint32_t idx = ctx->global_count++;
+        ctx->globals[idx].res_id = res_id;
+        ctx->globals[idx].storage_class = storage_class;
+        ctx->globals[idx].base_type = type_id;
+
+        if (storage_class == SpvStorageClassUniform ||
+            storage_class == SpvStorageClassStorageBuffer ||
+            storage_class == SpvStorageClassUniformConstant)
         {
-            uint32_t idx = ctx->global_count++;
-            ctx->globals[idx].res_id = res_id;
-            ctx->globals[idx].storage_class = storage_class;
-            ctx->globals[idx].base_type = type_id;
-            
-            if (storage_class == SpvStorageClassUniform || 
-                storage_class == SpvStorageClassStorageBuffer || 
-                storage_class == SpvStorageClassUniformConstant)
-            {
-                ctx->globals[idx].binding_or_loc = deco->binding;
-            }
-            else if (storage_class == SpvStorageClassWorkgroup)
-            {
-                uint32_t offset = ctx->shared_mem_offset;
-                ctx->shared_mem_offset += (1024 + 63) & ~63;
-                ctx->globals[idx].binding_or_loc = offset;
-            }
-            else
-            {
-                ctx->globals[idx].binding_or_loc = deco->location;
-            }
+            ctx->globals[idx].binding_or_loc = deco->binding;
         }
-        else 
+        else if (storage_class == SpvStorageClassWorkgroup)
         {
-            DEBUG_PRINT("Error: Exceeded MAX_PENDING_GLOBALS\n");
+            uint32_t offset = ctx->shared_mem_offset;
+            ctx->shared_mem_offset += (1024 + 63) & ~63;
+            ctx->globals[idx].binding_or_loc = offset;
+        }
+        else
+        {
+            ctx->globals[idx].binding_or_loc = deco->location;
         }
         return;
     }
@@ -802,7 +796,7 @@ void handle_op_variable(JitContext* ctx, uint32_t res_id, uint32_t type_id, uint
     }
     else 
     {
-        DEBUG_PRINT("Warning: Unhandled Storage Class %u in function scope\n", storage_class);
+        DEBUG_ASSERT_MSG(0, "Unhandled Storage Class %u in function scope", storage_class);
     }
 }
 
