@@ -158,11 +158,6 @@ VOID Test3DTrianglesSimt(){
 
         GetTimeSeconds(&time);
 
-        INT32 Seconds = (INT32)time;
-        INT32 Millis  = (INT32)((time - Seconds) * 1000); // 3 decimal places
-
-        DEBUG((EFI_D_INFO, "Time: %d.%03d s\n", Seconds, Millis));
-
         float rotation_period = 2.0;
         angle = (2.0 * PI * time) / rotation_period;
 
@@ -247,6 +242,7 @@ VOID Test3DTrianglesSimt(){
 
     // --- STOP & SHOW STATS ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -302,8 +298,9 @@ VOID TestComputeShader() {
     mGOP3D->GpuCmdDispatchCompute(mGOP3D, 1, 1, 1);
     mGOP3D->GpuCmdEnd(mGOP3D);
 
-    Print(L"[CMD] Submitting GPU commands (GpuPresent)...\n");
-    mGOP3D->GpuPresent(mGOP3D);
+    Print(L"[CMD] Submitting GPU commands (GpuSubmitCmd + GpuCmdSync)...\n");
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     Print(L"[VRAM] Reading back compute shader results from SSBO C...\n");
     mGOP3D->GpuCmdReadBuffer(mGOP3D, hSSBO_C, output_c, sizeof(output_c));
@@ -366,8 +363,9 @@ VOID TestBarrierComputeShader(VOID) {
     mGOP3D->GpuCmdDispatchCompute(mGOP3D, 1, 1, 1);
     mGOP3D->GpuCmdEnd(mGOP3D);
 
-    Print(L"[CMD] Submitting GPU commands (GpuPresent)...\n");
-    mGOP3D->GpuPresent(mGOP3D);
+    Print(L"[CMD] Submitting GPU commands (GpuSubmitCmd + GpuCmdSync)...\n");
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     Print(L"[VRAM] Reading back reduction result from SSBO Out...\n");
     mGOP3D->GpuCmdReadBuffer(mGOP3D, hSSBO_Out, output_data, sizeof(output_data));
@@ -473,6 +471,7 @@ VOID TestShaderArt() {
 
     // --- Cleanup ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hFS);
@@ -587,11 +586,6 @@ VOID Test3DObszar()
 
         GetTimeSeconds(&time);
 
-        INT32 Seconds = (INT32)time;
-        INT32 Millis  = (INT32)((time - Seconds) * 1000); // 3 decimal places
-
-        DEBUG((EFI_D_INFO, "Time: %d.%03d s\n", Seconds, Millis));
-
         float rotation_period = 2.0;
         angle = (2.0 * PI * time) / rotation_period;
 
@@ -650,6 +644,7 @@ VOID Test3DObszar()
 
     // --- STOP & SHOW STATS ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -832,6 +827,7 @@ VOID Test3DVolumeSimt()
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -967,6 +963,7 @@ VOID TestSmokeVolume3D(VOID)
 
     // --- Cleanup ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -1120,6 +1117,7 @@ VOID TestBlendingSimt() {
 
     // --- CLEANUP ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Opaque);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Transparent);
@@ -1261,6 +1259,7 @@ VOID TestPrimitivesSimt() {
     Print(L"Rendered Points, Lines, LineStrip, TriStrip, TriFan, Quads! Press key...\n");
     WAIT_FOR_KEYPRESS();
 
+    mGOP3D->GpuCmdSync(mGOP3D);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Points);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Lines);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_LineStrip);
@@ -1415,6 +1414,7 @@ VOID TestPhongLightingSimt(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -1666,6 +1666,7 @@ VOID TestTorusPhongSimt(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -2007,6 +2008,7 @@ VOID TestMeshShaderScene(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTS);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMS);
@@ -2054,62 +2056,71 @@ EFI_STATUS EFIAPI Test() {
           mGraphicsOutput->Mode->Info->VerticalResolution);
     Print(L"Pixel Format: %d\n", mGraphicsOutput->Mode->Info->PixelFormat);
     
+#define RUN_SPIRV_DEMO(DemoCall) \
+    do { \
+        mGOP3D->GpuInit(mGOP3D); \
+        DemoCall; \
+        mGOP3D->GpuDestroy(mGOP3D); \
+    } while (0)
+
     Print(L"Press key for SPIR-V 3D Task + Mesh Shader Multi-Object Scene...\n");
-    TestMeshShaderScene();
+    RUN_SPIRV_DEMO(TestMeshShaderScene());
     WAIT_FOR_KEYPRESS()
 
     Print(L"Press key for SPIR-V Compute Shader Test (Vector Add)...\n");
-    TestComputeShader();
+    RUN_SPIRV_DEMO(TestComputeShader());
     Print(L"Press key for SPIR-V Barrier Compute Shader Test (Parallel Reduction)...\n");
     WAIT_FOR_KEYPRESS()
-    TestBarrierComputeShader();
+    RUN_SPIRV_DEMO(TestBarrierComputeShader());
     Print(L"Press key for SPIR-V Primitives Demo (Points, Lines, LineStrip, TriStrip, TriFan, Quads)...\n");
 
     WAIT_FOR_KEYPRESS()
 
-    TestPrimitivesSimt();
+    RUN_SPIRV_DEMO(TestPrimitivesSimt());
 
     Print(L"Press key for SPIR-V 3D SIMT Triangles Demo...\n");
 
     WAIT_FOR_KEYPRESS()
 
-    Test3DTrianglesSimt();
+    RUN_SPIRV_DEMO(Test3DTrianglesSimt());
 
     WAIT_FOR_KEYPRESS()
 
-    TestShaderArt();
+    RUN_SPIRV_DEMO(TestShaderArt());
 
     WAIT_FOR_KEYPRESS()
 
-    Test3DObszar();
+    RUN_SPIRV_DEMO(Test3DObszar());
 
     WAIT_FOR_KEYPRESS()
 
-    TestBlendingSimt();
+    RUN_SPIRV_DEMO(TestBlendingSimt());
 
     WAIT_FOR_KEYPRESS()
 
     Print(L"Press key for SPIR-V 3D Volume Texture & Anisotropic Demo...\n");
 
-    Test3DVolumeSimt();
+    RUN_SPIRV_DEMO(Test3DVolumeSimt());
 
     WAIT_FOR_KEYPRESS()
 
-    TestSmokeVolume3D();
+    RUN_SPIRV_DEMO(TestSmokeVolume3D());
 
     WAIT_FOR_KEYPRESS()
 
     Print(L"Press key for SPIR-V Blinn-Phong Lighting & Vertex Normals Demo...\n");
 
-    TestPhongLightingSimt();
+    RUN_SPIRV_DEMO(TestPhongLightingSimt());
 
     WAIT_FOR_KEYPRESS()
 
     Print(L"Press key for SPIR-V Blinn-Phong Torus Lighting Demo...\n");
 
-    TestTorusPhongSimt();
+    RUN_SPIRV_DEMO(TestTorusPhongSimt());
 
     WAIT_FOR_KEYPRESS()
+
+#undef RUN_SPIRV_DEMO
 
     DEBUG((EFI_D_INFO, "Test end\n"));
     return EFI_SUCCESS;

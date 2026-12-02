@@ -1,4 +1,3 @@
-#define GPUEPU
 #include <sys/time.h> 
 #include "qemu/osdep.h"
 #include "qemu/log.h"

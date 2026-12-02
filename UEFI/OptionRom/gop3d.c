@@ -33,18 +33,51 @@ STATIC VOID GpuRestoreDefaultFramebuffer(
     GpuMmioWrite32(REG_FB_HEIGHT_ADDR, Private->MainFrameBufferHeight);
 }
 
+STATIC EFI_STATUS GpuResetState(
+  IN GOP_3D_PROTOCOL *This,
+  IN BOOLEAN         FlushPending
+  )
+{
+    EFI_STATUS Status = GpuCmdSync();
+    if (EFI_ERROR(Status)) {
+        return Status;
+    }
+
+    GpuDmaSync();
+
+    if (FlushPending) {
+        Status = GpuRingBufferFlush();
+        if (EFI_ERROR(Status)) {
+            return Status;
+        }
+    } else {
+        GpuRingBufferClearCmdBuffer();
+    }
+
+    while (!GpuRingBufferIsIdle()) {
+        gBS->Stall(10);
+    }
+
+    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
+    mCurrentBlendOp = Gop3dBlendOpAdd;
+    ZeroMem(&Private->VertexAttribs, sizeof(Private->VertexAttribs));
+    GpuRestoreDefaultFramebuffer(Private);
+
+    GpuMmioWrite32(REG_GPU_RESET_ADDR, 1);
+    return EFI_SUCCESS;
+}
+
 EFI_STATUS EFIAPI GpuInit(
   IN GOP_3D_PROTOCOL *This
   )
 {
-    // Reset Ring Buffer to clean state
-    GpuRingBufferClearCmdBuffer();
+    EFI_STATUS Status = GpuResetState(This, FALSE);
+    if (EFI_ERROR(Status)) {
+        return Status;
+    }
 
     // Enable GPU interrupts
     GpuRingBufferEnableInterrupts(TRUE);
-
-    mCurrentBlendOp = Gop3dBlendOpAdd;
-    GpuRestoreDefaultFramebuffer(MY_GPU_PRIVATE_DATA_FROM_GOP3D(This));
 
     DEBUG((EFI_D_INFO, "GOP3D: Initialized.\n"));
     return EFI_SUCCESS;
@@ -54,9 +87,9 @@ EFI_STATUS EFIAPI GpuDestroy(
   IN GOP_3D_PROTOCOL *This
   )
 {
-    // Wait for idle before destroying resources
-    while (!GpuRingBufferIsIdle()) {
-        gBS->Stall(100);
+    EFI_STATUS Status = GpuResetState(This, TRUE);
+    if (EFI_ERROR(Status)) {
+        return Status;
     }
 
     GpuRingBufferClearCmdBuffer();
@@ -84,13 +117,10 @@ EFI_STATUS EFIAPI GpuSetMode(
     while (!GpuRingBufferIsIdle()) {
       gBS->Stall(10);
     }
-
-    GPU_CONTEXT *Private = MY_GPU_PRIVATE_DATA_FROM_GOP3D(This);
-    GpuRestoreDefaultFramebuffer(Private);
   }
 
     GpuMmioWrite32(REG_GPU_MODE_ADDR, Mode);
-    DEBUG((EFI_D_INFO, "GOP3D: SetMode(%d) (Stub)\n", Mode));
+    DEBUG((EFI_D_INFO, "GOP3D: SetMode(%d)\n", Mode));
     return EFI_SUCCESS;
 }
 
