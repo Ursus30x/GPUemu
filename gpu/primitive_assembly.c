@@ -1,4 +1,5 @@
 #include "primitive_assembly.h"
+#include "debug_gpu.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -291,22 +292,19 @@ void assemble_mesh_primitives(
     }
     *out_prim_type = prim_type;
 
-    if (!mesh_outputs || num_mesh_workgroups == 0) 
-    {
-        return;
-    }
+    DEBUG_ASSERT(mesh_outputs && num_mesh_workgroups > 0);
 
     uint32_t total_prims = 0;
     for (uint32_t mwg = 0; mwg < num_mesh_workgroups; mwg++) 
     {
         const BuiltinMeshOutput *mo = &mesh_outputs[mwg];
         uint32_t v_cnt = mo->vertex_count;
-        if (v_cnt > MESH_MAX_VERTICES) v_cnt = MESH_MAX_VERTICES;
-        if (gpu->ms_max_vertices > 0 && v_cnt > gpu->ms_max_vertices) v_cnt = gpu->ms_max_vertices;
+        DEBUG_ASSERT(v_cnt <= MESH_MAX_VERTICES &&
+                     (gpu->ms_max_vertices == 0 || v_cnt <= gpu->ms_max_vertices));
 
         uint32_t p_cnt = mo->primitive_count;
-        if (p_cnt > MESH_MAX_PRIMITIVES) p_cnt = MESH_MAX_PRIMITIVES;
-        if (gpu->ms_max_primitives > 0 && p_cnt > gpu->ms_max_primitives) p_cnt = gpu->ms_max_primitives;
+        DEBUG_ASSERT(p_cnt <= MESH_MAX_PRIMITIVES &&
+                     (gpu->ms_max_primitives == 0 || p_cnt <= gpu->ms_max_primitives));
 
         if (v_cnt == 0 || p_cnt == 0) continue;
 

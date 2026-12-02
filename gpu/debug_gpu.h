@@ -2,6 +2,27 @@
 #define DEBUG_GPU_H
 
 #define DEBUG_VAR __attribute__((unused))
+
+#ifdef ASSERTS_ENABLED
+  #define DEBUG_ASSERT(cond) \
+      do { \
+          if (!(cond)) { \
+              printf("[ASSERT FAILED] (%s) at %s:%d (%s)\n", \
+                     #cond, __FILE__, __LINE__, __func__); \
+          } \
+      } while (0)
+  #define DEBUG_ASSERT_MSG(cond, fmt, ...) \
+      do { \
+          if (!(cond)) { \
+              printf("[ASSERT FAILED] (%s) at %s:%d (%s): " fmt "\n", \
+                     #cond, __FILE__, __LINE__, __func__, ##__VA_ARGS__); \
+          } \
+      } while (0)
+#else
+  #define DEBUG_ASSERT(cond)               do {} while (0)
+  #define DEBUG_ASSERT_MSG(cond, fmt, ...) do {} while (0)
+#endif
+
 #ifdef GPU_DEBUG
   #define DEBUG_PRINT(...) printf(__VA_ARGS__)
   #define DEBUG_MAT
@@ -17,10 +38,7 @@ static void G_GNUC_UNUSED debug_dump_vertices(GpuState *gpu)
     DEBUG_PRINT("--- [DEBUG] VERTEX TABLE (Addr: %x, Count: %u) ---\n",
            gpu->vbo_config.addr, count);
 
-    if (count == 0 || count > 1000) { // Sanity check
-        DEBUG_PRINT("[WARN] Vertex count suspicious. Aborting dump.\n");
-        return;
-    }
+    DEBUG_ASSERT_MSG(count > 0 && count <= 1000, "[WARN] Vertex count suspicious: %u", count);
 
     for (uint32_t i = 0; i < count; i++) {
         // Print floats and Hex color
@@ -39,10 +57,7 @@ static void G_GNUC_UNUSED debug_dump_edges(GpuState *gpu)
     DEBUG_PRINT("--- [DEBUG] EDGE TABLE (Addr: %x, Count: %u) ---\n",
            gpu->edge_config.addr, count);
 
-    if (count == 0 || count > 1000) {
-        DEBUG_PRINT("[WARN] Edge count suspicious. Aborting dump.\n");
-        return;
-    }
+    DEBUG_ASSERT_MSG(count > 0 && count <= 1000, "[WARN] Edge count suspicious: %u", count);
 
     for (uint32_t i = 0; i < count; i++) {
         DEBUG_PRINT("  [%02u] A: %u -> B: %u\n", i, edges[i].a, edges[i].b);
@@ -105,26 +120,6 @@ __attribute__((unused))
 static void debug_dump_ubo(void *opaque){}
 #endif /* GPU_H */
 
-#endif
-
-#ifdef ASSERTS_ENABLED
-  #define DEBUG_ASSERT(cond) \
-      do { \
-          if (!(cond)) { \
-              printf("[ASSERT FAILED] (%s) at %s:%d (%s)\n", \
-                     #cond, __FILE__, __LINE__, __func__); \
-          } \
-      } while (0)
-  #define DEBUG_ASSERT_MSG(cond, fmt, ...) \
-      do { \
-          if (!(cond)) { \
-              printf("[ASSERT FAILED] (%s) at %s:%d (%s): " fmt "\n", \
-                     #cond, __FILE__, __LINE__, __func__, ##__VA_ARGS__); \
-          } \
-      } while (0)
-#else
-  #define DEBUG_ASSERT(cond)               do {} while (0)
-  #define DEBUG_ASSERT_MSG(cond, fmt, ...) do {} while (0)
 #endif
 
 #endif /* DEBUG_GPU_H */
