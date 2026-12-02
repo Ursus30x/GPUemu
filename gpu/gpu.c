@@ -217,7 +217,7 @@ static uint32_t compute_shader_hash(const uint32_t *code, uint32_t words)
     return hash;
 }
 
-static void set_gpu_fb_target(GpuState *gpu, const SetFramebufferPayload *cfg,
+static void set_gpu_fb_target(const SetFramebufferPayload *cfg,
                               uint32_t *out_addr, uint32_t *out_w, uint32_t *out_h)
 {
     uint32_t fb_addr = cfg->fb_addr;
@@ -229,11 +229,9 @@ static void set_gpu_fb_target(GpuState *gpu, const SetFramebufferPayload *cfg,
     DEBUG_ASSERT_MSG((uint64_t)fb_addr + fb_bytes <= GPU_VRAM_SIZE,
                      "[CMD] Framebuffer config out of VRAM bounds: addr=0x%x, size=%" PRIu64,
                      fb_addr, fb_bytes);
-    qemu_mutex_lock(&gpu->render_mutex);
     *out_addr = fb_addr;
     *out_w    = width;
     *out_h    = height;
-    qemu_mutex_unlock(&gpu->render_mutex);
 }
 
 static void execute_command(GpuState *gpu, Command *cmd)
@@ -496,11 +494,11 @@ static void execute_command(GpuState *gpu, Command *cmd)
             break;
         }
         case STATE_ID_RENDER_FRAMEBUFFER_CONFIG:
-            set_gpu_fb_target(gpu, &cmd->payload.state.value.framebuffer_config,
+            set_gpu_fb_target(&cmd->payload.state.value.framebuffer_config,
                               &gpu->framebuffer_vram_offset, &gpu->width, &gpu->height);
             break;
         case STATE_ID_DISPLAY_FRAMEBUFFER_CONFIG:
-            set_gpu_fb_target(gpu, &cmd->payload.state.value.framebuffer_config,
+            set_gpu_fb_target(&cmd->payload.state.value.framebuffer_config,
                               &gpu->display_fb_offset, &gpu->display_width, &gpu->display_height);
             break;
         default:
@@ -583,7 +581,7 @@ static void execute_command(GpuState *gpu, Command *cmd)
                          b->src_addr, src_bytes, b->dst_addr, dst_bytes);
         uint32_t *src = (uint32_t *)(gpu->vram_ptr + b->src_addr);
         uint32_t *dst = (uint32_t *)(gpu->vram_ptr + b->dst_addr);
-        qemu_mutex_lock(&gpu->render_mutex);
+        
         if (b->src_width == b->dst_width && b->src_height == b->dst_height) {
             memcpy(dst, src, src_bytes);
         } else {
@@ -595,7 +593,6 @@ static void execute_command(GpuState *gpu, Command *cmd)
                 }
             }
         }
-        qemu_mutex_unlock(&gpu->render_mutex);
         break;
     }
 
