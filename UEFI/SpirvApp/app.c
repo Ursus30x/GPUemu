@@ -158,11 +158,6 @@ VOID Test3DTrianglesSimt(VOID){
 
         GetTimeSeconds(&time);
 
-        INT32 Seconds = (INT32)time;
-        INT32 Millis  = (INT32)((time - Seconds) * 1000); // 3 decimal places
-
-        DEBUG((EFI_D_INFO, "Time: %d.%03d s\n", Seconds, Millis));
-
         float rotation_period = 2.0;
         angle = (2.0 * PI * time) / rotation_period;
 
@@ -598,11 +593,6 @@ VOID Test3DObszar(VOID)
         float time;
 
         GetTimeSeconds(&time);
-
-        INT32 Seconds = (INT32)time;
-        INT32 Millis  = (INT32)((time - Seconds) * 1000); // 3 decimal places
-
-        DEBUG((EFI_D_INFO, "Time: %d.%03d s\n", Seconds, Millis));
 
         float rotation_period = 2.0;
         angle = (2.0 * PI * time) / rotation_period;
