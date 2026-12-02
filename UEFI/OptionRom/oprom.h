@@ -5,6 +5,7 @@
 #include "gpu_isa.h"
 #include "vram.h"
 #include "gpu_hw.h"
+#include "debug_uefi.h"
 #include <Uefi.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/Gop3D.h>
