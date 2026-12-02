@@ -90,6 +90,7 @@ STATIC inline EFI_STATUS MeshFixtureSetTaskShader(MESH_FIXTURE *Fix, CONST VOID 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
 
     if (Fix->hTS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hTS);
         Fix->hTS = GPU_NULL_ADDR;
         Fix->TsSize = 0;
@@ -116,6 +117,7 @@ STATIC inline EFI_STATUS MeshFixtureSetMeshShader(MESH_FIXTURE *Fix, CONST VOID 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
 
     if (Fix->hMS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hMS);
         Fix->hMS = GPU_NULL_ADDR;
     }
@@ -137,6 +139,7 @@ STATIC inline EFI_STATUS MeshFixtureSetFragShader(MESH_FIXTURE *Fix, CONST VOID 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
 
     if (Fix->hFS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hFS);
         Fix->hFS = GPU_NULL_ADDR;
     }

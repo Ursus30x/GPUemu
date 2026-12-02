@@ -39,6 +39,7 @@ STATIC inline EFI_STATUS ComputeFixtureSetShader(COMPUTE_FIXTURE *Fix, CONST VOI
 
     // Free previous shader if uploaded
     if (Fix->hCS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hCS);
         Fix->hCS = GPU_NULL_ADDR;
     }
@@ -95,8 +96,12 @@ STATIC inline EFI_STATUS ComputeFixtureDispatch(COMPUTE_FIXTURE *Fix, UINT32 Gx,
     Gop3D->GpuCmdDispatchCompute(Gop3D, (Gx > 0) ? Gx : 1, (Gy > 0) ? Gy : 1, (Gz > 0) ? Gz : 1);
     Gop3D->GpuCmdEnd(Gop3D);
 
-    // Present flushes command execution and waits for completion
-    return Gop3D->GpuPresent(Gop3D);
+    // Submit command batch and wait for completion
+    EFI_STATUS Status = Gop3D->GpuSubmitCmd(Gop3D);
+    if (!EFI_ERROR(Status)) {
+        Status = Gop3D->GpuCmdSync(Gop3D);
+    }
+    return Status;
 }
 
 STATIC inline EFI_STATUS ComputeFixtureReadBuffer(COMPUTE_FIXTURE *Fix, UINT32 Slot, VOID *HostData, UINT32 Size) {
@@ -133,6 +138,8 @@ STATIC inline VOID HarnessDestroyComputeFixture(IN COMPUTE_FIXTURE *Fix) {
     if (Fix == NULL || Fix->Gop3D == NULL) return;
 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
+
+    Gop3D->GpuCmdSync(Gop3D);
 
     // Free all allocated SSBO buffers
     for (UINT32 Slot = 0; Slot < COMPUTE_MAX_SSBO_SLOTS; Slot++) {

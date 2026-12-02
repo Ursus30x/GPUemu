@@ -244,6 +244,7 @@ VOID Test3DTrianglesSimt(VOID){
 
     // --- STOP & SHOW STATS ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -299,8 +300,9 @@ VOID TestComputeShader(VOID) {
     mGOP3D->GpuCmdDispatchCompute(mGOP3D, 1, 1, 1);
     mGOP3D->GpuCmdEnd(mGOP3D);
 
-    Print(L"[CMD] Submitting GPU commands (GpuPresent)...\n");
-    mGOP3D->GpuPresent(mGOP3D);
+    Print(L"[CMD] Submitting GPU commands (GpuSubmitCmd + GpuCmdSync)...\n");
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     Print(L"[VRAM] Reading back compute shader results from SSBO C...\n");
     mGOP3D->GpuCmdReadBuffer(mGOP3D, hSSBO_C, output_c, sizeof(output_c));
@@ -363,8 +365,9 @@ VOID TestBarrierComputeShader(VOID) {
     mGOP3D->GpuCmdDispatchCompute(mGOP3D, 1, 1, 1);
     mGOP3D->GpuCmdEnd(mGOP3D);
 
-    Print(L"[CMD] Submitting GPU commands (GpuPresent)...\n");
-    mGOP3D->GpuPresent(mGOP3D);
+    Print(L"[CMD] Submitting GPU commands (GpuSubmitCmd + GpuCmdSync)...\n");
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     Print(L"[VRAM] Reading back reduction result from SSBO Out...\n");
     mGOP3D->GpuCmdReadBuffer(mGOP3D, hSSBO_Out, output_data, sizeof(output_data));
@@ -472,6 +475,7 @@ VOID TestShaderArt(VOID) {
 
     // --- Cleanup ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hFS);
@@ -654,6 +658,7 @@ VOID Test3DObszar(VOID)
 
     // --- STOP & SHOW STATS ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -836,6 +841,7 @@ VOID Test3DVolumeSimt(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -971,6 +977,7 @@ VOID TestSmokeVolume3D(VOID)
 
     // --- Cleanup ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -1124,6 +1131,7 @@ VOID TestBlendingSimt(VOID) {
 
     // --- CLEANUP ---
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Opaque);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Transparent);
@@ -1265,6 +1273,7 @@ VOID TestPrimitivesSimt(VOID) {
     Print(L"Rendered Points, Lines, LineStrip, TriStrip, TriFan, Quads! Press key...\n");
     WAIT_FOR_KEYPRESS();
 
+    mGOP3D->GpuCmdSync(mGOP3D);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Points);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Lines);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_LineStrip);
@@ -1419,6 +1428,7 @@ VOID TestPhongLightingSimt(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -1670,6 +1680,7 @@ VOID TestTorusPhongSimt(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -2011,6 +2022,7 @@ VOID TestMeshShaderScene(VOID)
     }
 
     FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTS);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMS);
