@@ -1693,6 +1693,351 @@ VOID TestTorusPhongSimt(VOID)
     FpsCounterShowStats();
 }
 
+typedef struct {
+    float Position[3];
+    float Normal[3];
+    float Color[3];
+} TorusDepthVertex;
+
+STATIC
+VOID
+GenerateTorusMesh(
+    OUT TorusDepthVertex *TorusVerts,
+    OUT Triangle         *TorusIndices
+)
+{
+    float R = 1.0f;  // Major radius
+    float r = 0.4f;  // Minor radius
+
+    int vIdx = 0;
+    for (int ring = 0; ring <= TORUS_RINGS; ring++) {
+        float u = (float)ring / TORUS_RINGS * 2.0f * PI;
+        float cu, su;
+        Cos(u, &cu);
+        Sin(u, &su);
+
+        for (int side = 0; side <= TORUS_SIDES; side++) {
+            float v = (float)side / TORUS_SIDES * 2.0f * PI;
+            float cv, sv;
+            Cos(v, &cv);
+            Sin(v, &sv);
+
+            TorusVerts[vIdx].Position[0] = (R + r * cv) * cu;
+            TorusVerts[vIdx].Position[1] = r * sv;
+            TorusVerts[vIdx].Position[2] = (R + r * cv) * su;
+
+            TorusVerts[vIdx].Normal[0] = cv * cu;
+            TorusVerts[vIdx].Normal[1] = sv;
+            TorusVerts[vIdx].Normal[2] = cv * su;
+
+            float hue = (float)ring / TORUS_RINGS * 6.0f;
+            int hi = (int)hue % 6;
+            float frac = hue - (int)hue;
+            float r2 = 0.0f, g2 = 0.0f, b2 = 0.0f;
+            switch (hi) {
+                case 0: r2 = 1.0f;      g2 = frac;      b2 = 0.0f;      break;
+                case 1: r2 = 1.0f-frac; g2 = 1.0f;      b2 = 0.0f;      break;
+                case 2: r2 = 0.0f;      g2 = 1.0f;      b2 = frac;      break;
+                case 3: r2 = 0.0f;      g2 = 1.0f-frac; b2 = 1.0f;      break;
+                case 4: r2 = frac;      g2 = 0.0f;      b2 = 1.0f;      break;
+                case 5: r2 = 1.0f;      g2 = 0.0f;      b2 = 1.0f-frac; break;
+            }
+            TorusVerts[vIdx].Color[0] = r2;
+            TorusVerts[vIdx].Color[1] = g2;
+            TorusVerts[vIdx].Color[2] = b2;
+
+            vIdx++;
+        }
+    }
+
+    int iIdx = 0;
+    for (int ring = 0; ring < TORUS_RINGS; ring++) {
+        for (int side = 0; side < TORUS_SIDES; side++) {
+            int current = ring * (TORUS_SIDES + 1) + side;
+            int next = current + TORUS_SIDES + 1;
+
+            TorusIndices[iIdx].a = current;
+            TorusIndices[iIdx].b = next;
+            TorusIndices[iIdx].c = current + 1;
+            iIdx++;
+
+            TorusIndices[iIdx].a = current + 1;
+            TorusIndices[iIdx].b = next;
+            TorusIndices[iIdx].c = next + 1;
+            iIdx++;
+        }
+    }
+}
+
+STATIC
+VOID
+BuildTorusFrameUBO(
+    IN  float     Time,
+    OUT TorusUBO *Ubo
+)
+{
+    float rotation_period = 3.0f;
+    float angle = (2.0f * PI * Time) / rotation_period;
+
+    Mat4 ry, rx, trans, proj;
+    Mat4 model, view_model, mvp;
+
+    Mat4_RotateY(angle, &ry);
+    Mat4_RotateX(angle * 0.8f, &rx);
+    Mat4_Translate(0.0f, 0.0f, 4.0f, &trans);
+    Mat4_Perspective(PI / 4.0f, 640.0f / 480.0f, 0.1f, 100.0f, &proj);
+
+    Mat4_Mul(&ry, &rx, &model);
+    Mat4_Mul(&trans, &model, &view_model);
+    Mat4_Mul(&proj, &view_model, &mvp);
+
+    float lightSin, lightCos;
+    Sin(Time, &lightSin);
+    Cos(Time, &lightCos);
+
+    TorusUBO_Pack(
+        &mvp, &model,
+        3.0f * lightCos, 3.0f, 3.0f * lightSin,  // lightPos
+        0.0f, 0.0f, 8.5f,                         // viewPos (camera)
+        Ubo
+    );
+}
+
+STATIC
+EFI_STATUS
+FindArekZBufferAddr(
+    OUT VRAMADDR *ZBufferAddr
+)
+{
+    EFI_STATUS Status;
+    EFI_HANDLE *Handles = NULL;
+    UINTN HandleCount = 0;
+
+    if (ZBufferAddr == NULL) {
+        return EFI_INVALID_PARAMETER;
+    }
+    *ZBufferAddr = GPU_NULL_ADDR;
+
+    Status = gBS->LocateHandleBuffer(
+        ByProtocol,
+        &gEfiPciIoProtocolGuid,
+        NULL,
+        &HandleCount,
+        &Handles
+    );
+    if (EFI_ERROR(Status)) {
+        return Status;
+    }
+
+    EFI_STATUS Result = EFI_NOT_FOUND;
+    for (UINTN i = 0; i < HandleCount; i++) {
+        EFI_PCI_IO_PROTOCOL *PciIo = NULL;
+        Status = gBS->HandleProtocol(Handles[i], &gEfiPciIoProtocolGuid, (VOID **)&PciIo);
+        if (EFI_ERROR(Status) || PciIo == NULL) {
+            continue;
+        }
+
+        UINT16 VendorId = 0;
+        UINT16 DeviceId = 0;
+        PciIo->Pci.Read(PciIo, EfiPciIoWidthUint16, PCI_VENDOR_ID_OFFSET, 1, &VendorId);
+        PciIo->Pci.Read(PciIo, EfiPciIoWidthUint16, PCI_DEVICE_ID_OFFSET, 1, &DeviceId);
+
+        if (VendorId == 0x6969 && DeviceId == 0x2137) {
+            UINT32 Addr = 0;
+            Status = PciIo->Mem.Read(PciIo, EfiPciIoWidthUint32, 0, 0x2C, 1, &Addr);
+            if (!EFI_ERROR(Status) && Addr != 0) {
+                *ZBufferAddr = (VRAMADDR)Addr;
+                Result = EFI_SUCCESS;
+            }
+            break;
+        }
+    }
+
+    if (Handles != NULL) {
+        FreePool(Handles);
+    }
+    return Result;
+}
+
+STATIC
+VOID
+ConvertDepthBufferToBgra(
+    IN  CONST float *DepthBuf,
+    OUT UINT32      *BgraBuf,
+    IN  UINT32       PixelCount
+)
+{
+    // Fixed depth normalization window avoids per-frame palette shifts from
+    // outlier edge depths entering/leaving view.
+    const float MinZ = 0.960f;
+    const float MaxZ = 0.982f;
+    const float Range = MaxZ - MinZ;
+
+    for (UINT32 i = 0; i < PixelCount; i++) {
+        float z = DepthBuf[i];
+        if (!(z == z && z < 1e6f)) {
+            BgraBuf[i] = 0xFF000000u;
+            continue;
+        }
+
+        float t = (z - MinZ) / Range;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+
+        UINT8 Gray = (UINT8)((1.0f - t) * 255.0f + 0.5f);
+        BgraBuf[i] = 0xFF000000u | ((UINT32)Gray << 16) | ((UINT32)Gray << 8) | (UINT32)Gray;
+    }
+}
+
+VOID TestDepthBufferView(VOID)
+{
+    EFI_INPUT_KEY Key;
+    VRAMADDR ZBufferAddr = GPU_NULL_ADDR;
+    GOP_3D_FRAMEBUFFER RenderFb;
+    GOP_3D_FRAMEBUFFER DepthFb;
+    UINT32 Width = mGraphicsOutput->Mode->Info->HorizontalResolution;
+    UINT32 Height = mGraphicsOutput->Mode->Info->VerticalResolution;
+    UINT32 PixelCount = Width * Height;
+    UINT32 PixelBytes = PixelCount * sizeof(UINT32);
+
+    ZeroMem(&RenderFb, sizeof(RenderFb));
+    ZeroMem(&DepthFb, sizeof(DepthFb));
+
+    EFI_STATUS Status = FindArekZBufferAddr(&ZBufferAddr);
+    if (EFI_ERROR(Status) || ZBufferAddr == GPU_NULL_ADDR) {
+        Print(L"Failed to read REG_ZBUFFER_ADDR: %r\n", Status);
+        return;
+    }
+
+    float *DepthHostBuf = AllocatePool(PixelBytes);
+    UINT32 *DepthColorBuf = AllocatePool(PixelBytes);
+    if (DepthHostBuf == NULL || DepthColorBuf == NULL) {
+        Print(L"Failed to allocate host depth visualization buffers\n");
+        if (DepthHostBuf != NULL) FreePool(DepthHostBuf);
+        if (DepthColorBuf != NULL) FreePool(DepthColorBuf);
+        return;
+    }
+
+    #include "torus_vs.h"
+    #include "torus_fs.h"
+
+    TorusDepthVertex torusVerts[TORUS_NUM_VERTICES];
+    Triangle         torusIndices[TORUS_NUM_TRIS];
+    GenerateTorusMesh(torusVerts, torusIndices);
+
+    UINT32 IndexCount = TORUS_NUM_TRIS * 2;  // Triangle count * 2 for the draw API
+
+    mGOP3D->GpuSetMode(mGOP3D, 1);
+
+    Status = mGOP3D->GpuCreateFramebuffer(mGOP3D, &RenderFb);
+    if (!EFI_ERROR(Status)) {
+        Status = mGOP3D->GpuCreateFramebuffer(mGOP3D, &DepthFb);
+    }
+    if (EFI_ERROR(Status)) {
+        Print(L"Failed to create offscreen/depth framebuffers: %r\n", Status);
+        if (RenderFb.Image.Addr != GPU_NULL_ADDR) {
+            mGOP3D->GpuDestroyFramebuffer(mGOP3D, &RenderFb);
+        }
+        if (DepthFb.Image.Addr != GPU_NULL_ADDR) {
+            mGOP3D->GpuDestroyFramebuffer(mGOP3D, &DepthFb);
+        }
+        FreePool(DepthHostBuf);
+        FreePool(DepthColorBuf);
+        mGOP3D->GpuSetMode(mGOP3D, 0);
+        return;
+    }
+
+    VRAMADDR hVBO = GPU_NULL_ADDR, hIBO = GPU_NULL_ADDR;
+    VRAMADDR hVS  = GPU_NULL_ADDR, hFS  = GPU_NULL_ADDR;
+    VRAMADDR hUBO = GPU_NULL_ADDR;
+
+    mGOP3D->GpuCmdBegin(mGOP3D);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, torusVerts, sizeof(torusVerts), &hVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  torusIndices, sizeof(torusIndices), &hIBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_torus_vs, sizeof(bin_torus_vs), &hVS);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_torus_fs, sizeof(bin_torus_fs), &hFS);
+    mGOP3D->GpuCmdEnd(mGOP3D);
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    Print(L"Rendering 3D Torus Depth Buffer (Z-Buffer) as Display Target... Press Key to Exit.\n");
+
+    FpsCounterStart();
+    mTimerInit = FALSE;
+
+    while (gST->ConIn->ReadKeyStroke(gST->ConIn, &Key) == EFI_NOT_READY) {
+        float time;
+        GetTimeSeconds(&time);
+
+        TorusUBO ubo;
+        BuildTorusFrameUBO(time, &ubo);
+
+        mGOP3D->GpuCmdBegin(mGOP3D);
+        mGOP3D->GpuCmdSetRenderFrameBuffer(mGOP3D, &RenderFb);
+
+        if (hUBO == GPU_NULL_ADDR) {
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &ubo, sizeof(TorusUBO), &hUBO);
+        } else {
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &ubo, sizeof(TorusUBO), &hUBO);
+        }
+
+        mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF14141E);
+
+        mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_torus_vs));
+        mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_torus_fs));
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hVBO, TORUS_NUM_VERTICES);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hIBO, TORUS_NUM_TRIS);
+
+        mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 0, 3, Gop3dAttribFloat, FALSE, sizeof(TorusDepthVertex), (UINT32)OFFSET_OF(TorusDepthVertex, Position));
+        mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 0);
+
+        mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 1, 3, Gop3dAttribFloat, FALSE, sizeof(TorusDepthVertex), (UINT32)OFFSET_OF(TorusDepthVertex, Normal));
+        mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 1);
+
+        mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 2, 3, Gop3dAttribFloat, FALSE, sizeof(TorusDepthVertex), (UINT32)OFFSET_OF(TorusDepthVertex, Color));
+        mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 2);
+
+        mGOP3D->GpuCmdDisableVertexAttribArray(mGOP3D, 3);
+
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUBO, sizeof(TorusUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, IndexCount);
+
+        mGOP3D->GpuCmdEnd(mGOP3D);
+        mGOP3D->GpuSubmitCmd(mGOP3D);
+        mGOP3D->GpuCmdSync(mGOP3D);
+
+        mGOP3D->GpuCmdReadBuffer(mGOP3D, ZBufferAddr, DepthHostBuf, PixelBytes);
+        ConvertDepthBufferToBgra(DepthHostBuf, DepthColorBuf, PixelCount);
+
+        mGOP3D->GpuCmdBegin(mGOP3D);
+        mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, DepthColorBuf, PixelBytes, &DepthFb.Image.Addr);
+        mGOP3D->GpuCmdSetDisplayFrameBuffer(mGOP3D, &DepthFb);
+        mGOP3D->GpuCmdEnd(mGOP3D);
+        mGOP3D->GpuPresent(mGOP3D);
+        mGOP3D->GpuCmdSync(mGOP3D);
+
+        FpsCounterTick();
+    }
+
+    FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hFS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUBO);
+
+    mGOP3D->GpuDestroyFramebuffer(mGOP3D, &RenderFb);
+    mGOP3D->GpuDestroyFramebuffer(mGOP3D, &DepthFb);
+    FreePool(DepthHostBuf);
+    FreePool(DepthColorBuf);
+
+    mGOP3D->GpuSetMode(mGOP3D, 0);
+
+    FpsCounterShowStats();
+}
+
 #define MESH_SCENE_NUM_OBJECTS      4
 #define MESH_SCENE_PATCH_RINGS      4
 #define MESH_SCENE_PATCH_SIDES      4
@@ -3084,6 +3429,8 @@ EFI_STATUS EFIAPI Test(VOID) {
         { L"SPIR-V 3D Volumetric Smoke Demo", TestSmokeVolume3D },
         { L"SPIR-V Blinn-Phong Lighting & Vertex Normals Cube Demo", TestPhongLightingSimt },
         { L"SPIR-V Blinn-Phong Lit 3D Torus Demo", TestTorusPhongSimt },
+        { L"SPIR-V Depth Buffer (Z-Buffer) Visualization Demo.", TestDepthBufferView },
+        { L"SPIR-V 3D Task + Mesh Shader Multi-Object Scene Demo", TestMeshShaderScene },
         { L"SPIR-V 3D Task + Mesh Shader Multi-Object Scene Demo", TestMeshShaderScene },
         { L"SPIR-V Countryside Village Demo (Mill, House, Farm, Trees, Smoke)", TestStreetScene },
         { L"SPIR-V Real-Time Shadow Mapping Demo (Offscreen Depth Map + PCF)", TestShadowMapping }
