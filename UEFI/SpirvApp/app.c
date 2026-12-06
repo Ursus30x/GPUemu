@@ -2039,6 +2039,12 @@ VOID TestMeshShaderScene(VOID)
 /*    COUNTRYSIDE VILLAGE SCENE (MILL, HOUSE, FARM, TREES, LAMPS, SMOKE) */
 /*==========================================================================*/
 
+typedef struct {
+    float Pos[3];
+    float Normal[3];
+    float Color[4]; // rgb = albedo, a = AO (2.0 = emissive gaslight)
+} SceneVertex;
+
 #include "house_2x2_model.h"
 #include "mill_3x3_model.h"
 #include "farm_5x5_model.h"
