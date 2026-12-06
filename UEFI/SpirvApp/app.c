@@ -2024,6 +2024,121 @@ VOID TestDepthBufferView(VOID)
     FpsCounterShowStats();
 }
 
+#include "guest_room_model.h"
+
+VOID TestGuestRoomObj(VOID)
+{
+    EFI_INPUT_KEY Key;
+
+    #include "torus_vs.h"
+    #include "torus_fs.h"
+
+    UINT32 IndexCount = GUEST_ROOM_NUM_TRIS * 3;
+
+    mGOP3D->GpuSetMode(mGOP3D, 1);
+
+    VRAMADDR hVBO = GPU_NULL_ADDR, hIBO = GPU_NULL_ADDR;
+    VRAMADDR hVS  = GPU_NULL_ADDR, hFS  = GPU_NULL_ADDR;
+    VRAMADDR hUBO = GPU_NULL_ADDR;
+
+    mGOP3D->GpuCmdBegin(mGOP3D);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, (VOID *)gGuestRoomVerts, sizeof(gGuestRoomVerts), &hVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  (VOID *)gGuestRoomTris,  sizeof(gGuestRoomTris),  &hIBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_torus_vs, sizeof(bin_torus_vs), &hVS);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_torus_fs, sizeof(bin_torus_fs), &hFS);
+    mGOP3D->GpuCmdEnd(mGOP3D);
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+
+    Print(L"Rendering Guest Room OBJ Scene (%d verts, %d tris)... Press Key to Exit.\n",
+          GUEST_ROOM_NUM_VERTICES, GUEST_ROOM_NUM_TRIS);
+
+    FpsCounterStart();
+    mTimerInit = FALSE;
+
+    while (gST->ConIn->ReadKeyStroke(gST->ConIn, &Key) == EFI_NOT_READY) {
+        float time;
+        GetTimeSeconds(&time);
+
+        float sway;
+        Sin(time * 0.8f, &sway);
+        float angleY = (135.0f + 30.0f * sway) * (PI / 180.0f);
+        float angleX = -24.0f * (PI / 180.0f);
+
+        Mat4 center, ry, rx, trans, proj;
+        Mat4 tmp, model, view_model, mvp;
+
+        Mat4_Translate(0.0f, -1.3f, 0.0f, &center);
+        Mat4_RotateY(angleY, &ry);
+        Mat4_RotateX(angleX, &rx);
+        Mat4_Translate(0.0f, 0.0f, 19.0f, &trans);
+        Mat4_Perspective(PI / 4.0f, 640.0f / 480.0f, 12.0f, 45.0f, &proj);
+
+        Mat4_Mul(&ry, &center, &tmp);
+        Mat4_Mul(&rx, &tmp, &model);
+        Mat4_Mul(&trans, &model, &view_model);
+        Mat4_Mul(&proj, &view_model, &mvp);
+
+        float lightSin, lightCos;
+        Sin(time, &lightSin);
+        Cos(time, &lightCos);
+
+        TorusUBO ubo;
+        TorusUBO_Pack(
+            &mvp, &model,
+            4.0f * lightCos, 6.0f, -10.0f + 3.0f * lightSin,
+            0.0f, 0.0f, -19.0f,
+            &ubo
+        );
+
+        mGOP3D->GpuCmdBegin(mGOP3D);
+
+        if (hUBO == GPU_NULL_ADDR) {
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &ubo, sizeof(TorusUBO), &hUBO);
+        } else {
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &ubo, sizeof(TorusUBO), &hUBO);
+        }
+
+        mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF14141E);
+
+        mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_torus_vs));
+        mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_torus_fs));
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hVBO, GUEST_ROOM_NUM_VERTICES);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hIBO, GUEST_ROOM_NUM_TRIS);
+
+        mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 0, 3, Gop3dAttribFloat, FALSE, sizeof(GuestRoomVertex), (UINT32)OFFSET_OF(GuestRoomVertex, Position));
+        mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 0);
+
+        mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 1, 3, Gop3dAttribFloat, FALSE, sizeof(GuestRoomVertex), (UINT32)OFFSET_OF(GuestRoomVertex, Normal));
+        mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 1);
+
+        mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 2, 3, Gop3dAttribFloat, FALSE, sizeof(GuestRoomVertex), (UINT32)OFFSET_OF(GuestRoomVertex, Color));
+        mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 2);
+
+        mGOP3D->GpuCmdDisableVertexAttribArray(mGOP3D, 3);
+
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUBO, sizeof(TorusUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, IndexCount);
+
+        mGOP3D->GpuCmdEnd(mGOP3D);
+        mGOP3D->GpuPresent(mGOP3D);
+
+        FpsCounterTick();
+    }
+
+    FpsCounterStop();
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hFS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUBO);
+
+    mGOP3D->GpuSetMode(mGOP3D, 0);
+
+    FpsCounterShowStats();
+}
+
 #define MESH_SCENE_NUM_OBJECTS      4
 #define MESH_SCENE_PATCH_RINGS      4
 #define MESH_SCENE_PATCH_SIDES      4
@@ -2407,6 +2522,11 @@ EFI_STATUS EFIAPI Test() {
         DemoCall; \
         mGOP3D->GpuDestroy(mGOP3D); \
     } while (0)
+
+    Print(L"Press key for SPIR-V Guest Room OBJ Demo...\n");
+    WAIT_FOR_KEYPRESS()
+    RUN_SPIRV_DEMO(TestGuestRoomObj());
+    WAIT_FOR_KEYPRESS()
 
     Print(L"Press key for SPIR-V Depth Buffer (Z-Buffer) Visualization Demo...\n");
     WAIT_FOR_KEYPRESS()
