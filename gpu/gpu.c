@@ -768,6 +768,7 @@ static void gpu_mmio_write(void *opaque, hwaddr addr, uint64_t val, unsigned siz
             memset(&s->uinform_config, 0, sizeof(s->uinform_config));
             memset(&s->vertex_attribs, 0, sizeof(s->vertex_attribs));
             s->has_custom_vertex_layout = false;
+            s->vs_output_location_mask = 0;
             s->blend_enable = 0;
             s->blend_src_factor = 0;
             s->blend_dst_factor = 0;
