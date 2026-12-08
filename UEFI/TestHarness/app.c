@@ -432,15 +432,6 @@ TestHarnessEntry(
         return Status;
     }
 
-    // Initialize GPU hardware / command ring buffer
-    Status = Gop3D->GpuInit(Gop3D);
-    if (EFI_ERROR(Status)) {
-        SetConsoleColor(EFI_TEXT_ATTR(EFI_LIGHTRED, EFI_BLACK));
-        Print(L"[ERROR] Failed to initialize GPU via GpuInit (%r)\n", Status);
-        ResetConsoleColor();
-        return Status;
-    }
-
     UINT64 TimerFreq = GetPerformanceCounterProperties(NULL, NULL);
     UINTN PassedCount = 0;
     UINTN FailedCount = 0;
@@ -458,6 +449,15 @@ TestHarnessEntry(
             continue;
         }
 
+        // Reset GPU and driver state cleanly before every test case
+        Status = Gop3D->GpuInit(Gop3D);
+        if (EFI_ERROR(Status)) {
+            SetConsoleColor(EFI_TEXT_ATTR(EFI_LIGHTRED, EFI_BLACK));
+            Print(L"[ERROR] Failed to initialize GPU via GpuInit (%r)\n", Status);
+            ResetConsoleColor();
+            return Status;
+        }
+
         SetConsoleColor(EFI_TEXT_ATTR(EFI_YELLOW, EFI_BLACK));
         Print(L"[ RUN      ] ");
         ResetConsoleColor();
@@ -467,6 +467,8 @@ TestHarnessEntry(
         TEST_STATUS TestStatus = Node->Run(Gop3D);
         UINT64 EndTick = GetPerformanceCounter();
         UINT64 ElapsedMs = GetDurationMilliseconds(StartTick, EndTick, TimerFreq);
+
+        Gop3D->GpuDestroy(Gop3D);
 
         switch (TestStatus.Verdict) {
             case TEST_VERDICT_PASS:
@@ -502,9 +504,6 @@ TestHarnessEntry(
                 break;
         }
     }
-
-    // Teardown GPU
-    Gop3D->GpuDestroy(Gop3D);
 
     // Summary Banner
     Print(L"============================================================\n");

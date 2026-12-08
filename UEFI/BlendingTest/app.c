@@ -81,6 +81,7 @@ VOID TestBlendingSimt(GOP_3D_BLEND_FACTOR srcFactor, GOP_3D_BLEND_FACTOR dstFact
     UINT32 IndexCount = (sizeof(indices) / sizeof(Triangle)) * 2;
 
     // --- Static Asset Transfer ---
+    mGOP3D->GpuInit(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 1);
 
     VRAMADDR hVBO_Opaque = GPU_NULL_ADDR, hVBO_Transparent = GPU_NULL_ADDR, hIBO = GPU_NULL_ADDR, hVS = GPU_NULL_ADDR, hFS = GPU_NULL_ADDR;
@@ -162,6 +163,8 @@ VOID TestBlendingSimt(GOP_3D_BLEND_FACTOR srcFactor, GOP_3D_BLEND_FACTOR dstFact
 
     }
 
+    mGOP3D->GpuCmdSync(mGOP3D);
+
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Opaque);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO_Transparent);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -171,6 +174,7 @@ VOID TestBlendingSimt(GOP_3D_BLEND_FACTOR srcFactor, GOP_3D_BLEND_FACTOR dstFact
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMVP2);
 
     mGOP3D->GpuSetMode(mGOP3D, 0);
+    mGOP3D->GpuDestroy(mGOP3D);
 
 
 }

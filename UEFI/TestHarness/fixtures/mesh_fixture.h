@@ -59,7 +59,8 @@ STATIC inline VOID SetupQuadMeshlet(
 }
 
 typedef struct _MESH_FIXTURE {
-    GOP_3D_PROTOCOL *Gop3D;
+    GOP_3D_PROTOCOL    *Gop3D;
+    GOP_3D_FRAMEBUFFER OffscreenFb;
 
     VRAMADDR hTS;
     UINT32   TsSize;
@@ -89,6 +90,7 @@ STATIC inline EFI_STATUS MeshFixtureSetTaskShader(MESH_FIXTURE *Fix, CONST VOID 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
 
     if (Fix->hTS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hTS);
         Fix->hTS = GPU_NULL_ADDR;
         Fix->TsSize = 0;
@@ -115,6 +117,7 @@ STATIC inline EFI_STATUS MeshFixtureSetMeshShader(MESH_FIXTURE *Fix, CONST VOID 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
 
     if (Fix->hMS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hMS);
         Fix->hMS = GPU_NULL_ADDR;
     }
@@ -136,6 +139,7 @@ STATIC inline EFI_STATUS MeshFixtureSetFragShader(MESH_FIXTURE *Fix, CONST VOID 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
 
     if (Fix->hFS != GPU_NULL_ADDR) {
+        Gop3D->GpuCmdSync(Gop3D);
         Gop3D->GpuFreeBuffer(Gop3D, &Fix->hFS);
         Fix->hFS = GPU_NULL_ADDR;
     }
@@ -232,23 +236,8 @@ STATIC inline EFI_STATUS MeshFixtureDrawMeshTasksIndirect(MESH_FIXTURE *Fix, UIN
 }
 
 STATIC inline UINT32 MeshFixtureReadPixel(MESH_FIXTURE *Fix, UINT32 X, UINT32 Y) {
-    if (Fix == NULL || Fix->Gop3D == NULL) return 0;
-    if (X >= 640) X = 639;
-    if (Y >= 480) Y = 479;
-
-    UINT32 Pixel = 0;
-    VRAMADDR FbAddr = GPU_NULL_ADDR;
-    if (EFI_ERROR(Fix->Gop3D->GpuGetFrameBuffer(Fix->Gop3D, &FbAddr)) || FbAddr == GPU_NULL_ADDR) {
-        return 0;
-    }
-
-    VRAMADDR PixelOffset = (Y * 640 + X) * sizeof(UINT32);
-    if (PixelOffset == 0) {
-        PixelOffset = sizeof(UINT32);
-    }
-
-    Fix->Gop3D->GpuCmdReadBuffer(Fix->Gop3D, FbAddr + PixelOffset, &Pixel, sizeof(UINT32));
-    return Pixel;
+    if (Fix == NULL) return 0;
+    return HarnessReadFramebufferPixel(Fix->Gop3D, &Fix->OffscreenFb, X, Y);
 }
 
 STATIC inline BOOLEAN HarnessInitMeshFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT MESH_FIXTURE *Fix) {
@@ -267,10 +256,15 @@ STATIC inline BOOLEAN HarnessInitMeshFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT MESH
     Fix->ReadPixel             = MeshFixtureReadPixel;
 
     Gop3D->GpuSetMode(Gop3D, 1);
+    if (!HarnessBindOffscreenFramebuffer(Gop3D, &Fix->OffscreenFb)) {
+        Gop3D->GpuSetMode(Gop3D, 0);
+        return FALSE;
+    }
 
     MeshFixtureSetTaskShader(Fix, gDefaultTaskShaderCode, sizeof(gDefaultTaskShaderCode));
     MeshFixtureSetMeshShader(Fix, gDefaultMeshShaderCode, sizeof(gDefaultMeshShaderCode));
     MeshFixtureSetFragShader(Fix, gDefaultRasterFsCode, sizeof(gDefaultRasterFsCode));
+    Gop3D->GpuCmdSync(Gop3D);
 
     return TRUE;
 }
@@ -279,6 +273,8 @@ STATIC inline VOID HarnessDestroyMeshFixture(IN MESH_FIXTURE *Fix) {
     if (Fix == NULL || Fix->Gop3D == NULL) return;
 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
+
+    HarnessReleaseOffscreenFramebuffer(Gop3D, &Fix->OffscreenFb);
 
     for (UINT32 Slot = 0; Slot < MESH_MAX_SSBO_SLOTS; Slot++) {
         if (Fix->hBuffers[Slot] != GPU_NULL_ADDR) {

@@ -28,19 +28,10 @@ STATIC GOP_3D_PROTOCOL              *mGOP3D          = NULL;
 
 STATIC
 VOID
-ResetGop3dDisplayState(
+ClearConsoleDisplay(
     VOID
     )
 {
-    if (mGOP3D != NULL) {
-    mGOP3D->GpuSetMode(mGOP3D, 1);
-        mGOP3D->GpuCmdBegin(mGOP3D);
-        mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF000000);
-        mGOP3D->GpuCmdEnd(mGOP3D);
-        mGOP3D->GpuPresent(mGOP3D);
-        mGOP3D->GpuSetMode(mGOP3D, 0);
-    }
-
     if (gST != NULL && gST->ConOut != NULL) {
         gST->ConOut->SetCursorPosition(gST->ConOut, 0, 0);
         gST->ConOut->ClearScreen(gST->ConOut);
@@ -147,6 +138,7 @@ VOID TestSampling(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     UINT32 IndexCount = (sizeof(indices) / sizeof(Triangle)) * 2;
 
     // --- Static Asset Transfer ---
+    mGOP3D->GpuInit(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 1);
 
     VRAMADDR hVBO = GPU_NULL_ADDR, hIBO = GPU_NULL_ADDR, hVS = GPU_NULL_ADDR, hFS = GPU_NULL_ADDR;
@@ -215,6 +207,7 @@ VOID TestSampling(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
 
     }
 
+    mGOP3D->GpuCmdSync(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 0);
 
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
@@ -224,6 +217,7 @@ VOID TestSampling(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMVP1);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTexData);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTexDesc);
+    mGOP3D->GpuDestroy(mGOP3D);
 
 
 }
@@ -315,6 +309,7 @@ VOID TestVolume3D(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     VRAMADDR hTextureData = GPU_NULL_ADDR;
     VRAMADDR hTextureDesc = GPU_NULL_ADDR;
 
+    mGOP3D->GpuInit(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 1);
     mGOP3D->GpuCmdBegin(mGOP3D);
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, vertices, sizeof(vertices), &hVBO);
@@ -339,6 +334,8 @@ VOID TestVolume3D(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 0);
     mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 1, 3, Gop3dAttribFloat, FALSE, sizeof(VOLUME_VERTEX), OFFSET_OF(VOLUME_VERTEX, u));
     mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 1);
+    mGOP3D->GpuCmdDisableVertexAttribArray(mGOP3D, 2);
+    mGOP3D->GpuCmdDisableVertexAttribArray(mGOP3D, 3);
     mGOP3D->GpuCmdBindUBO(mGOP3D, hMVP, sizeof(simtMvp));
     mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, triangleCount);
     mGOP3D->GpuCmdEnd(mGOP3D);
@@ -353,6 +350,7 @@ VOID TestVolume3D(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
         gBS->Stall(10000);
     }
 
+    mGOP3D->GpuCmdSync(mGOP3D);
     mGOP3D->GpuSetMode(mGOP3D, 0);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hVBO);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hIBO);
@@ -361,6 +359,7 @@ VOID TestVolume3D(GOP_3D_FILTER_MODE filter, GOP_3D_WRAP_MODE wrap) {
     mGOP3D->GpuFreeBuffer(mGOP3D, &hMVP);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTextureData);
     mGOP3D->GpuFreeBuffer(mGOP3D, &hTextureDesc);
+    mGOP3D->GpuDestroy(mGOP3D);
 }
 #undef VOLUME_SIZE
 
@@ -399,65 +398,65 @@ EFI_STATUS EFIAPI Test() {
     
     Print(L"1. Gop3dFilterNearest Gop3dWrapRepeat\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestSampling(Gop3dFilterNearest, Gop3dWrapRepeat);
 
     Print(L"2. Gop3dFilterNearest Gop3dWrapClamp\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestSampling(Gop3dFilterNearest, Gop3dWrapClamp);
 
     Print(L"3. Gop3dFilterNearest Gop3dWrapMirror\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestSampling(Gop3dFilterNearest, Gop3dWrapMirror);
 
     Print(L"4. Gop3dFilterLinear Gop3dWrapRepeat\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestSampling(Gop3dFilterLinear, Gop3dWrapRepeat);
 
     Print(L"5. Gop3dFilterLinear Gop3dWrapClamp\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestSampling(Gop3dFilterLinear, Gop3dWrapClamp);
 
     Print(L"6. Gop3dFilterLinear Gop3dWrapMirror\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestSampling(Gop3dFilterLinear, Gop3dWrapMirror);
 
     Print(L"7. 3D Nearest Repeat\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestVolume3D(Gop3dFilterNearest, Gop3dWrapRepeat);
 
     Print(L"8. 3D Nearest Clamp\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestVolume3D(Gop3dFilterNearest, Gop3dWrapClamp);
 
     Print(L"9. 3D Nearest Mirror\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestVolume3D(Gop3dFilterNearest, Gop3dWrapMirror);
 
     Print(L"10. 3D Linear Repeat\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestVolume3D(Gop3dFilterLinear, Gop3dWrapRepeat);
 
     Print(L"11. 3D Linear Clamp\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestVolume3D(Gop3dFilterLinear, Gop3dWrapClamp);
 
     Print(L"12. 3D Linear Mirror\n");
     WAIT_FOR_KEYPRESS()
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
     TestVolume3D(Gop3dFilterLinear, Gop3dWrapMirror);
 
-    ResetGop3dDisplayState();
+    ClearConsoleDisplay();
 
 
 

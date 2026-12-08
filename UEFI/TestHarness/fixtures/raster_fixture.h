@@ -77,7 +77,8 @@ STATIC CONST RASTER_INDEX_TRIANGLE gDefaultQuadIndices[2] = {
 // ============================================================================
 
 typedef struct _RASTER_FIXTURE {
-    GOP_3D_PROTOCOL *Gop3D;
+    GOP_3D_PROTOCOL    *Gop3D;
+    GOP_3D_FRAMEBUFFER OffscreenFb;
 
     VRAMADDR hVBO;
     VRAMADDR hIBO;
@@ -157,25 +158,8 @@ STATIC inline VOID RasterFixtureDrawQuad(RASTER_FIXTURE *Fix) {
 }
 
 STATIC inline UINT32 RasterFixtureReadPixel(RASTER_FIXTURE *Fix, UINT32 X, UINT32 Y) {
-    if (Fix == NULL || Fix->Gop3D == NULL) return 0;
-    if (X >= 640) X = 639;
-    if (Y >= 480) Y = 479;
-
-    UINT32 Pixel = 0;
-    VRAMADDR FbAddr = GPU_NULL_ADDR;
-    if (EFI_ERROR(Fix->Gop3D->GpuGetFrameBuffer(Fix->Gop3D, &FbAddr)) || FbAddr == GPU_NULL_ADDR) {
-        return 0;
-    }
-
-    VRAMADDR PixelOffset = (Y * 640 + X) * sizeof(UINT32);
-
-    // If PixelOffset is 0, offset slightly to 1 pixel to avoid NULL_ADDR rejection
-    if (PixelOffset == 0) {
-        PixelOffset = sizeof(UINT32);
-    }
-
-    Fix->Gop3D->GpuCmdReadBuffer(Fix->Gop3D, FbAddr + PixelOffset, &Pixel, sizeof(UINT32));
-    return Pixel;
+    if (Fix == NULL) return 0;
+    return HarnessReadFramebufferPixel(Fix->Gop3D, &Fix->OffscreenFb, X, Y);
 }
 
 STATIC inline BOOLEAN HarnessInitRasterFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT RASTER_FIXTURE *Fix) {
@@ -197,8 +181,12 @@ STATIC inline BOOLEAN HarnessInitRasterFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT RA
     Fix->Draw = RasterFixtureDraw;
     Fix->ReadPixel = RasterFixtureReadPixel;
 
-    // Switch GPU to 3D mode
+    // Switch GPU to 3D mode and bind offscreen render target
     Gop3D->GpuSetMode(Gop3D, 1);
+    if (!HarnessBindOffscreenFramebuffer(Gop3D, &Fix->OffscreenFb)) {
+        Gop3D->GpuSetMode(Gop3D, 0);
+        return FALSE;
+    }
 
     // Upload geometry & shaders
     Gop3D->GpuCmdBegin(Gop3D);
@@ -216,6 +204,7 @@ STATIC inline BOOLEAN HarnessInitRasterFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT RA
 
     Gop3D->GpuCmdEnd(Gop3D);
     Gop3D->GpuSubmitCmd(Gop3D);
+    Gop3D->GpuCmdSync(Gop3D);
 
     return TRUE;
 }
@@ -224,6 +213,8 @@ STATIC inline VOID HarnessDestroyRasterFixture(IN RASTER_FIXTURE *Fix) {
     if (Fix == NULL || Fix->Gop3D == NULL) return;
 
     GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
+
+    HarnessReleaseOffscreenFramebuffer(Gop3D, &Fix->OffscreenFb);
 
     if (Fix->hVBO != GPU_NULL_ADDR) Gop3D->GpuFreeBuffer(Gop3D, &Fix->hVBO);
     if (Fix->hIBO != GPU_NULL_ADDR) Gop3D->GpuFreeBuffer(Gop3D, &Fix->hIBO);
