@@ -2585,6 +2585,453 @@ VOID TestStreetScene(VOID)
     FpsCounterShowStats();
 }
 
+#define SHADOW_MAX_VERTS 256
+#define SHADOW_MAX_TRIS  128
+
+typedef struct {
+    float Pos[3];
+    float Normal[3];
+    float Color[4];
+} ShadowVertex;
+
+// 2 Mat4 (32 floats) + 4 Vec4 (16 floats) = 48 floats * 16 lanes = 3072 bytes
+typedef struct {
+    float data[48 * 16];
+} ShadowSceneUBO;
+
+typedef struct {
+    ShadowVertex *Verts;
+    UINT32        VertCount;
+    UINT32        MaxVerts;
+    Triangle     *Tris;
+    UINT32        TriCount;
+    UINT32        MaxTris;
+} ShadowMeshBuilder;
+
+STATIC VOID ShadowPackVec4Simt(float *dst, UINT32 *idx, float x, float y, float z, float w)
+{
+    float vals[4] = { x, y, z, w };
+    for (int c = 0; c < 4; c++) {
+        for (int lane = 0; lane < 16; lane++) {
+            dst[(*idx)++] = vals[c];
+        }
+    }
+}
+
+STATIC VOID ShadowPackMat4Simt(float *dst, UINT32 *idx, Mat4 *m)
+{
+    for (int col = 0; col < 4; col++) {
+        for (int row = 0; row < 4; row++) {
+            float val = m->m[row][col];
+            for (int lane = 0; lane < 16; lane++) {
+                dst[(*idx)++] = val;
+            }
+        }
+    }
+}
+
+STATIC VOID ShadowPackUBO(
+    Mat4 *cameraVP,
+    Mat4 *lightVP,
+    const float lightDir[3],
+    float mode,
+    const float viewPos[3],
+    float bias,
+    ShadowSceneUBO *ubo
+)
+{
+    UINT32 idx = 0;
+    ShadowPackMat4Simt(ubo->data, &idx, cameraVP);
+    ShadowPackMat4Simt(ubo->data, &idx, lightVP);
+    ShadowPackVec4Simt(ubo->data, &idx, lightDir[0], lightDir[1], lightDir[2], 0.0f);
+    ShadowPackVec4Simt(ubo->data, &idx, viewPos[0],  viewPos[1],  viewPos[2],  0.0f);
+    ShadowPackVec4Simt(ubo->data, &idx, mode, 0.0f, 0.0f, 0.0f);
+    ShadowPackVec4Simt(ubo->data, &idx, bias, 0.0f, 0.0f, 0.0f);
+}
+
+STATIC VOID ShadowPushQuad(
+    ShadowMeshBuilder *mb,
+    const float p0[3], const float p1[3], const float p2[3], const float p3[3],
+    const float n[3],
+    float r, float g, float b, float tag
+)
+{
+    if (mb->VertCount + 4 > mb->MaxVerts || mb->TriCount + 2 > mb->MaxTris) {
+        return;
+    }
+    UINT32 base = mb->VertCount;
+    const float *pts[4] = { p0, p1, p2, p3 };
+    for (int i = 0; i < 4; i++) {
+        ShadowVertex *v = &mb->Verts[base + i];
+        v->Pos[0]    = pts[i][0]; v->Pos[1]    = pts[i][1]; v->Pos[2]    = pts[i][2];
+        v->Normal[0] = n[0];      v->Normal[1] = n[1];      v->Normal[2] = n[2];
+        v->Color[0]  = r;         v->Color[1]  = g;         v->Color[2]  = b;
+        v->Color[3]  = tag;
+    }
+    mb->Tris[mb->TriCount].a = base + 0; mb->Tris[mb->TriCount].b = base + 1; mb->Tris[mb->TriCount].c = base + 2; mb->TriCount++;
+    mb->Tris[mb->TriCount].a = base + 0; mb->Tris[mb->TriCount].b = base + 2; mb->Tris[mb->TriCount].c = base + 3; mb->TriCount++;
+    mb->VertCount += 4;
+}
+
+STATIC VOID ShadowPushBox(
+    ShadowMeshBuilder *mb,
+    float minX, float minY, float minZ,
+    float maxX, float maxY, float maxZ,
+    float r, float g, float b
+)
+{
+    float t0[3] = { minX, maxY, maxZ }, t1[3] = { maxX, maxY, maxZ }, t2[3] = { maxX, maxY, minZ }, t3[3] = { minX, maxY, minZ };
+    float d0[3] = { minX, minY, minZ }, d1[3] = { maxX, minY, minZ }, d2[3] = { maxX, minY, maxZ }, d3[3] = { minX, minY, maxZ };
+    float f0[3] = { minX, minY, maxZ }, f1[3] = { maxX, minY, maxZ }, f2[3] = { maxX, maxY, maxZ }, f3[3] = { minX, maxY, maxZ };
+    float b0[3] = { maxX, minY, minZ }, b1[3] = { minX, minY, minZ }, b2[3] = { minX, maxY, minZ }, b3[3] = { maxX, maxY, minZ };
+    float l0[3] = { minX, minY, minZ }, l1[3] = { minX, minY, maxZ }, l2[3] = { minX, maxY, maxZ }, l3[3] = { minX, maxY, minZ };
+    float r0[3] = { maxX, minY, maxZ }, r1[3] = { maxX, minY, minZ }, r2[3] = { maxX, maxY, minZ }, r3[3] = { maxX, maxY, maxZ };
+
+    float nUp[3] = {  0.0f,  1.0f,  0.0f };
+    float nDn[3] = {  0.0f, -1.0f,  0.0f };
+    float nFr[3] = {  0.0f,  0.0f,  1.0f };
+    float nBk[3] = {  0.0f,  0.0f, -1.0f };
+    float nLt[3] = { -1.0f,  0.0f,  0.0f };
+    float nRt[3] = {  1.0f,  0.0f,  0.0f };
+
+    ShadowPushQuad(mb, t0, t1, t2, t3, nUp, r, g, b, 0.0f);
+    ShadowPushQuad(mb, d0, d1, d2, d3, nDn, r, g, b, 0.0f);
+    ShadowPushQuad(mb, f0, f1, f2, f3, nFr, r, g, b, 0.0f);
+    ShadowPushQuad(mb, b0, b1, b2, b3, nBk, r, g, b, 0.0f);
+    ShadowPushQuad(mb, l0, l1, l2, l3, nLt, r, g, b, 0.0f);
+    ShadowPushQuad(mb, r0, r1, r2, r3, nRt, r, g, b, 0.0f);
+}
+
+STATIC VOID ShadowWriteRotatingBox(
+    ShadowVertex *dstVerts,
+    float cx, float cy, float cz,
+    float halfSize,
+    float rotY, float rotX,
+    float r, float g, float b
+)
+{
+    static const float faceNormals[6][3] = {
+        {  0.0f,  1.0f,  0.0f }, // Top
+        {  0.0f, -1.0f,  0.0f }, // Bottom
+        {  0.0f,  0.0f,  1.0f }, // Front
+        {  0.0f,  0.0f, -1.0f }, // Back
+        { -1.0f,  0.0f,  0.0f }, // Left
+        {  1.0f,  0.0f,  0.0f }  // Right
+    };
+    static const float faceCorners[6][4][3] = {
+        { {-1, 1, 1}, { 1, 1, 1}, { 1, 1,-1}, {-1, 1,-1} },
+        { {-1,-1,-1}, { 1,-1,-1}, { 1,-1, 1}, {-1,-1, 1} },
+        { {-1,-1, 1}, { 1,-1, 1}, { 1, 1, 1}, {-1, 1, 1} },
+        { { 1,-1,-1}, {-1,-1,-1}, {-1, 1,-1}, { 1, 1,-1} },
+        { {-1,-1,-1}, {-1,-1, 1}, {-1, 1, 1}, {-1, 1,-1} },
+        { { 1,-1, 1}, { 1,-1,-1}, { 1, 1,-1}, { 1, 1, 1} }
+    };
+
+    float cyr, syr, cxr, sxr;
+    Cos(rotY, &cyr); Sin(rotY, &syr);
+    Cos(rotX, &cxr); Sin(rotX, &sxr);
+
+    for (int f = 0; f < 6; f++) {
+        // Rotate face normal: R_y * R_x * n
+        float nx0 = faceNormals[f][0];
+        float ny0 = faceNormals[f][1] * cxr - faceNormals[f][2] * sxr;
+        float nz0 = faceNormals[f][1] * sxr + faceNormals[f][2] * cxr;
+        float nx  =  nx0 * cyr + nz0 * syr;
+        float ny  =  ny0;
+        float nz  = -nx0 * syr + nz0 * cyr;
+
+        for (int k = 0; k < 4; k++) {
+            float px0 = faceCorners[f][k][0] * halfSize;
+            float py0 = faceCorners[f][k][1] * halfSize;
+            float pz0 = faceCorners[f][k][2] * halfSize;
+
+            float py1 = py0 * cxr - pz0 * sxr;
+            float pz1 = py0 * sxr + pz0 * cxr;
+
+            ShadowVertex *v = &dstVerts[f * 4 + k];
+            v->Pos[0]    =  px0 * cyr + pz1 * syr + cx;
+            v->Pos[1]    =  py1 + cy;
+            v->Pos[2]    = -px0 * syr + pz1 * cyr + cz;
+            v->Normal[0] = nx;
+            v->Normal[1] = ny;
+            v->Normal[2] = nz;
+            v->Color[0]  = r;
+            v->Color[1]  = g;
+            v->Color[2]  = b;
+            v->Color[3]  = 0.0f;
+        }
+    }
+}
+
+VOID TestShadowMapping(VOID)
+{
+    EFI_INPUT_KEY Key;
+    EFI_STATUS Status;
+
+    #include "shadow_map_vs.h"
+    #include "shadow_map_fs.h"
+
+    STATIC ShadowVertex sSceneVerts[SHADOW_MAX_VERTS];
+    STATIC Triangle     sSceneTris[SHADOW_MAX_TRIS];
+    STATIC ShadowSceneUBO sUboShadow;
+    STATIC ShadowSceneUBO sUboScene;
+    STATIC ShadowSceneUBO sUboPreview;
+
+    ShadowMeshBuilder mb = {
+        sSceneVerts, 0, SHADOW_MAX_VERTS,
+        sSceneTris,  0, SHADOW_MAX_TRIS
+    };
+
+    // 1. Procedural checkerboard ground plane (tag = 1.0)
+    float g0[3] = { -4.6f, 0.0f,  4.6f };
+    float g1[3] = {  4.6f, 0.0f,  4.6f };
+    float g2[3] = {  4.6f, 0.0f, -4.6f };
+    float g3[3] = { -4.6f, 0.0f, -4.6f };
+    float upN[3] = { 0.0f, 1.0f, 0.0f };
+    ShadowPushQuad(&mb, g0, g1, g2, g3, upN, 0.78f, 0.75f, 0.70f, 1.0f);
+
+    // 2. Central stone pedestal
+    ShadowPushBox(&mb, -0.75f, 0.00f, -0.75f,  0.75f, 0.45f,  0.75f, 0.70f, 0.71f, 0.74f);
+
+    // 3. Tall slate-blue obelisk + golden cap
+    ShadowPushBox(&mb, -2.41f, 0.00f, -1.01f, -1.79f, 2.50f, -0.39f, 0.34f, 0.48f, 0.68f);
+    ShadowPushBox(&mb, -2.46f, 2.50f, -1.06f, -1.74f, 2.75f, -0.34f, 0.90f, 0.72f, 0.28f);
+
+    // 4. Sandstone archway (two pillars + lintel so shadows stream through the opening)
+    ShadowPushBox(&mb,  1.45f, 0.00f, -0.72f,  1.85f, 1.75f, -0.28f, 0.80f, 0.66f, 0.50f);
+    ShadowPushBox(&mb,  2.35f, 0.00f, -0.72f,  2.75f, 1.75f, -0.28f, 0.80f, 0.66f, 0.50f);
+    ShadowPushBox(&mb,  1.35f, 1.75f, -0.78f,  2.85f, 2.15f, -0.22f, 0.86f, 0.72f, 0.54f);
+
+    // 5. Sage-green stepped receiver block & ochre crate
+    ShadowPushBox(&mb, -1.60f, 0.00f,  1.45f, -0.20f, 0.65f,  2.25f, 0.40f, 0.64f, 0.48f);
+    ShadowPushBox(&mb,  1.12f, 0.00f,  1.28f,  1.88f, 0.85f,  2.02f, 0.82f, 0.58f, 0.28f);
+
+    // 6. Dynamic floating rotating coral cube (24 verts / 12 tris appended at tail)
+    UINT32 dynVertBase = mb.VertCount;
+    ShadowPushBox(&mb, -0.55f, 0.80f, -0.55f, 0.55f, 1.90f, 0.55f, 0.90f, 0.36f, 0.28f);
+    ShadowWriteRotatingBox(&sSceneVerts[dynVertBase], 0.0f, 1.35f, 0.0f, 0.55f, 0.0f, 0.0f, 0.90f, 0.36f, 0.28f);
+
+    // Top-right preview quad in NDC [0.54, 0.96] x [0.54, 0.96] with UV in Normal.xy
+    ShadowVertex quadVerts[4] = {
+        { { 0.54f, 0.96f, 0.0f }, { 0.0f, 0.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { { 0.96f, 0.96f, 0.0f }, { 1.0f, 0.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { { 0.96f, 0.54f, 0.0f }, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 0.0f } },
+        { { 0.54f, 0.54f, 0.0f }, { 0.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 0.0f } }
+    };
+    Triangle quadTris[2] = { { 0, 1, 2 }, { 0, 2, 3 } };
+
+    mGOP3D->GpuSetMode(mGOP3D, 1);
+
+    GOP_3D_FRAMEBUFFER shadowFB;
+    SetMem(&shadowFB, sizeof(shadowFB), 0);
+    Status = mGOP3D->GpuCreateFramebuffer(mGOP3D, &shadowFB);
+    if (EFI_ERROR(Status)) {
+        Print(L"ERROR: GpuCreateFramebuffer failed (%r)\n", Status);
+        mGOP3D->GpuSetMode(mGOP3D, 0);
+        return;
+    }
+
+    GOP_3D_TEXTURE_DESC shadowTexDesc;
+    SetMem(&shadowTexDesc, sizeof(shadowTexDesc), 0);
+    shadowTexDesc.DataAddr      = shadowFB.Image.Addr;
+    shadowTexDesc.Width         = shadowFB.Image.Width;
+    shadowTexDesc.Height        = shadowFB.Image.Height;
+    shadowTexDesc.Depth         = 1;
+    shadowTexDesc.Channels      = 4;
+    shadowTexDesc.Dimention     = Gop3dTexture2D;
+    shadowTexDesc.Filter        = Gop3dFilterNearest;
+    shadowTexDesc.Wrap          = Gop3dWrapClamp;
+    shadowTexDesc.WrapU         = Gop3dWrapClamp;
+    shadowTexDesc.WrapV         = Gop3dWrapClamp;
+    shadowTexDesc.WrapW         = Gop3dWrapClamp;
+    shadowTexDesc.NumMipLevels  = 1;
+    shadowTexDesc.MaxAnisotropy = 1.0f;
+    Gop3dCalculateMipMapOffsets(&shadowTexDesc);
+
+    VRAMADDR hVS = GPU_NULL_ADDR, hFS = GPU_NULL_ADDR;
+    VRAMADDR hSceneVBO = GPU_NULL_ADDR, hSceneIBO = GPU_NULL_ADDR;
+    VRAMADDR hQuadVBO  = GPU_NULL_ADDR, hQuadIBO  = GPU_NULL_ADDR;
+    VRAMADDR hUboShadow = GPU_NULL_ADDR, hUboScene = GPU_NULL_ADDR, hUboPreview = GPU_NULL_ADDR;
+    VRAMADDR hShadowTexDesc = GPU_NULL_ADDR;
+
+    mGOP3D->GpuCmdBegin(mGOP3D);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_shadow_map_vs, sizeof(bin_shadow_map_vs), &hVS);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_shadow_map_fs, sizeof(bin_shadow_map_fs), &hFS);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, sSceneVerts, mb.VertCount * sizeof(ShadowVertex), &hSceneVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  sSceneTris,  mb.TriCount  * sizeof(Triangle),     &hSceneIBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, quadVerts,   sizeof(quadVerts),                   &hQuadVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  quadTris,    sizeof(quadTris),                    &hQuadIBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeTextureDesc, &shadowTexDesc, sizeof(shadowTexDesc), &hShadowTexDesc);
+
+    // Bind shaders, shadow-map sampler (slot 1), and vertex attributes ONCE
+    mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_shadow_map_vs));
+    mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_shadow_map_fs));
+    mGOP3D->GpuCmdBindTexture(mGOP3D, 1, hShadowTexDesc);
+
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 0, 3, Gop3dAttribFloat, FALSE, sizeof(ShadowVertex), (UINT32)OFFSET_OF(ShadowVertex, Pos));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 0);
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 1, 3, Gop3dAttribFloat, FALSE, sizeof(ShadowVertex), (UINT32)OFFSET_OF(ShadowVertex, Normal));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 1);
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 2, 4, Gop3dAttribFloat, FALSE, sizeof(ShadowVertex), (UINT32)OFFSET_OF(ShadowVertex, Color));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 2);
+    mGOP3D->GpuCmdDisableVertexAttribArray(mGOP3D, 3);
+
+    mGOP3D->GpuCmdEnd(mGOP3D);
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    Print(L"========================================================================\n");
+    Print(L"   REAL-TIME SHADOW MAPPING DEMO (Offscreen Depth Map + 5-Tap PCF)      \n");
+    Print(L"   Shadow FB: %ux%u | Scene: %u tris | Top-Right: Depth Map Preview    \n",
+          shadowFB.Image.Width, shadowFB.Image.Height, mb.TriCount);
+    Print(L"   Press any key to exit.                                               \n");
+    Print(L"========================================================================\n");
+
+    Mat4 camProj, lightProj;
+    Mat4_Perspective(PI / 3.2f, 640.0f / 480.0f, 1.0f, 30.0f, &camProj);
+    Mat4_Ortho(-6.8f, 6.8f, -5.1f, 5.1f, 1.5f, 22.0f, &lightProj);
+
+    FpsCounterStart();
+    mTimerInit = FALSE;
+    float startTime = 0.0f;
+    GetTimeSeconds(&startTime);
+
+    while (TRUE) {
+        if (gST->ConIn->ReadKeyStroke(gST->ConIn, &Key) == EFI_SUCCESS) {
+            break;
+        }
+
+        float now = 0.0f;
+        GetTimeSeconds(&now);
+        float t = now - startTime;
+
+        // Orbiting directional sun light
+        float lightAngle = 0.45f + t * 0.55f;
+        float lc, ls;
+        Cos(lightAngle, &lc);
+        Sin(lightAngle, &ls);
+        float rawLx = 0.70f * lc;
+        float rawLy = 0.72f;
+        float rawLz = 0.70f * ls;
+        float lLen;
+        Sqrt(rawLx * rawLx + rawLy * rawLy + rawLz * rawLz, &lLen);
+        float lightDir[3] = { rawLx / lLen, rawLy / lLen, rawLz / lLen };
+
+        Mat4 lightView, lightVP;
+        Mat4_LookAt(
+            lightDir[0] * 11.0f, lightDir[1] * 11.0f, lightDir[2] * 11.0f,
+            0.0f, 0.6f, 0.0f,
+            0.0f, 1.0f, 0.0f,
+            &lightView, NULL, NULL
+        );
+        Mat4_Mul(&lightProj, &lightView, &lightVP);
+
+        // Gentle camera sway
+        float yawWave;
+        Sin(t * 0.22f, &yawWave);
+        float camYaw   = -0.35f + 0.35f * yawWave;
+        float camPitch = 0.48f;
+        float camDist  = 9.4f;
+        float cy, sy, cp, sp;
+        Cos(camYaw,   &cy); Sin(camYaw,   &sy);
+        Cos(camPitch, &cp); Sin(camPitch, &sp);
+
+        float targetPos[3] = { 0.0f, 0.75f, 0.0f };
+        float camPos[3] = {
+            targetPos[0] + camDist * cp * sy,
+            targetPos[1] + camDist * sp,
+            targetPos[2] + camDist * cp * cy
+        };
+
+        Mat4 camView, cameraVP;
+        Mat4_LookAt(
+            camPos[0],    camPos[1],    camPos[2],
+            targetPos[0], targetPos[1], targetPos[2],
+            0.0f, 1.0f, 0.0f,
+            &camView, NULL, NULL
+        );
+        Mat4_Mul(&camProj, &camView, &cameraVP);
+
+        // Animate rotating floating cube in-place
+        ShadowWriteRotatingBox(&sSceneVerts[dynVertBase], 0.0f, 1.35f, 0.0f, 0.55f, t * 0.90f, t * 0.55f, 0.90f, 0.36f, 0.28f);
+
+        ShadowPackUBO(&cameraVP, &lightVP, lightDir, 0.0f, camPos, 0.0028f, &sUboShadow);
+        ShadowPackUBO(&cameraVP, &lightVP, lightDir, 1.0f, camPos, 0.0028f, &sUboScene);
+        ShadowPackUBO(&cameraVP, &lightVP, lightDir, 2.0f, camPos, 0.0028f, &sUboPreview);
+
+        mGOP3D->GpuCmdBegin(mGOP3D);
+
+        mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeVertex, sSceneVerts, mb.VertCount * sizeof(ShadowVertex), &hSceneVBO);
+        if (hUboShadow == GPU_NULL_ADDR) {
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboShadow,  sizeof(ShadowSceneUBO), &hUboShadow);
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboScene,   sizeof(ShadowSceneUBO), &hUboScene);
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboPreview, sizeof(ShadowSceneUBO), &hUboPreview);
+        } else {
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboShadow,  sizeof(ShadowSceneUBO), &hUboShadow);
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboScene,   sizeof(ShadowSceneUBO), &hUboScene);
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboPreview, sizeof(ShadowSceneUBO), &hUboPreview);
+        }
+
+        // PASS 1: Render scene depth into offscreen shadow framebuffer
+        mGOP3D->GpuCmdSetRenderFrameBuffer(mGOP3D, &shadowFB);
+        mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFFFFFFFF);
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hSceneVBO, mb.VertCount);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hSceneIBO, mb.TriCount);
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUboShadow, sizeof(ShadowSceneUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, mb.TriCount * 2);
+
+        // PASS 2: Main lit + 5-tap PCF shadowed scene on default framebuffer
+        mGOP3D->GpuCmdSetRenderFrameBuffer(mGOP3D, NULL);
+        mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF1A2538);
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUboScene, sizeof(ShadowSceneUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, mb.TriCount * 2);
+
+        // PASS 3: Top-right live shadow-map depth preview inset
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, FALSE);
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hQuadVBO, 4);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hQuadIBO, 2);
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUboPreview, sizeof(ShadowSceneUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, 2 * 2);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
+
+        mGOP3D->GpuCmdEnd(mGOP3D);
+        mGOP3D->GpuPresent(mGOP3D);
+        mGOP3D->GpuCmdSync(mGOP3D);
+
+        FpsCounterTick();
+    }
+
+    FpsCounterStop();
+
+    // Restore default render target & pipeline state before freeing buffers
+    mGOP3D->GpuCmdBegin(mGOP3D);
+    mGOP3D->GpuCmdSetRenderFrameBuffer(mGOP3D, NULL);
+    mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+    mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
+    mGOP3D->GpuCmdBindTexture(mGOP3D, 1, GPU_NULL_ADDR);
+    mGOP3D->GpuCmdEnd(mGOP3D);
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hFS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hSceneVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hSceneIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hQuadVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hQuadIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUboShadow);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUboScene);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUboPreview);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hShadowTexDesc);
+    mGOP3D->GpuDestroyFramebuffer(mGOP3D, &shadowFB);
+
+    mGOP3D->GpuSetMode(mGOP3D, 0);
+
+    FpsCounterShowStats();
+}
+
 typedef struct {
     CONST CHAR16 *Title;
     VOID (*Run)(VOID);
@@ -2636,7 +3083,8 @@ EFI_STATUS EFIAPI Test(VOID) {
         { L"SPIR-V Blinn-Phong Lighting & Vertex Normals Cube Demo", TestPhongLightingSimt },
         { L"SPIR-V Blinn-Phong Lit 3D Torus Demo", TestTorusPhongSimt },
         { L"SPIR-V 3D Task + Mesh Shader Multi-Object Scene Demo", TestMeshShaderScene },
-        { L"SPIR-V Countryside Village Demo (Mill, House, Farm, Trees, Smoke)", TestStreetScene }
+        { L"SPIR-V Countryside Village Demo (Mill, House, Farm, Trees, Smoke)", TestStreetScene },
+        { L"SPIR-V Real-Time Shadow Mapping Demo (Offscreen Depth Map + PCF)", TestShadowMapping }
     };
 
     UINTN TotalCases = sizeof(Cases) / sizeof(Cases[0]);

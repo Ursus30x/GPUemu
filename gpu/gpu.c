@@ -242,11 +242,10 @@ static void set_gpu_fb_target(GpuState *gpu, const SetFramebufferPayload *cfg,
                     fb_addr, fb_bytes);
         return;
     }
-    qemu_mutex_lock(&gpu->render_mutex);
+    /* Caller (process_ring_buffer) already holds gpu->render_mutex */
     *out_addr = fb_addr;
     *out_w    = width;
     *out_h    = height;
-    qemu_mutex_unlock(&gpu->render_mutex);
 }
 
 static void execute_command(GpuState *gpu, Command *cmd)
@@ -618,7 +617,7 @@ static void execute_command(GpuState *gpu, Command *cmd)
         }
         uint32_t *src = (uint32_t *)(gpu->vram_ptr + b->src_addr);
         uint32_t *dst = (uint32_t *)(gpu->vram_ptr + b->dst_addr);
-        qemu_mutex_lock(&gpu->render_mutex);
+        /* Caller (process_ring_buffer) already holds gpu->render_mutex */
         if (b->src_width == b->dst_width && b->src_height == b->dst_height) {
             memcpy(dst, src, src_bytes);
         } else {
@@ -630,7 +629,6 @@ static void execute_command(GpuState *gpu, Command *cmd)
                 }
             }
         }
-        qemu_mutex_unlock(&gpu->render_mutex);
         break;
     }
 

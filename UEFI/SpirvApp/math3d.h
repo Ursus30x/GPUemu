@@ -165,4 +165,21 @@ static void Mat4_Perspective(float fov, float aspect, float nearPlane, float far
     res->m[3][2] = 1.0f;
 }
 
+// Left-handed orthographic projection matching Mat4_LookAt (+Z forward, NDC Z in [0, 1])
+static void Mat4_Ortho(
+    float left, float right,
+    float bottom, float top,
+    float nearPlane, float farPlane,
+    Mat4 *res
+) {
+    SetMem(res, sizeof(Mat4), 0);
+    res->m[0][0] = 2.0f / (right - left);
+    res->m[1][1] = 2.0f / (top - bottom);
+    res->m[2][2] = 1.0f / (farPlane - nearPlane);
+    res->m[0][3] = -(right + left) / (right - left);
+    res->m[1][3] = -(top + bottom) / (top - bottom);
+    res->m[2][3] = -nearPlane / (farPlane - nearPlane);
+    res->m[3][3] = 1.0f;
+}
+
 #endif
