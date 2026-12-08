@@ -6,7 +6,7 @@
 
 This started as a university project for the System Firmware (*Oprogramowanie Systemowe*) course, intended to emulate a simple PCI device in UEFI using QEMU. The scope eventually expanded to a full GPU emulation, covering everything from PCI communication to shader assembly code, VRAM management, and a graphics API. It is mainly used as a learning tool to understand how GPUs work from the ground up.
 
-Currently, the project features a multithreaded software rasterizer inside QEMU, a custom matrix/scalar shader ISA with a two-pass assembler, a UEFI Option ROM driver with VRAM management, and a suite of UEFI benchmark and test applications.
+Currently, the project features a multithreaded software rasterizer inside QEMU, an LLVM-based SPIR-V SIMT JIT compiler, a custom matrix/scalar shader ISA with a two-pass assembler, a UEFI Option ROM driver with VRAM management, and a suite of UEFI benchmark and test applications.
 
 This project could be extended in many ways, and the final product is not yet fully defined.
 
@@ -16,21 +16,35 @@ Since most of this project relies on modifying QEMU and EDK2 projects, we decide
 
 Here are the instructions:
 -   Download needed packages:
-    -   For Debian based distros:
-    ``` sh
-    apt install make g++ gcc python3 uuid-dev nasm python3-pip python3-venv ninja-build libglib2.0-dev cmake libpixman-1-dev libgtk-3-dev
+    -   For Debian / Ubuntu based distros:
+    ```sh
+    sudo apt-get update && sudo apt-get install -y \
+      build-essential git python3 python3-pip python3-venv nasm iasl \
+      uuid-dev libglib2.0-dev libpixman-1-dev libgtk-3-dev ninja-build \
+      flex bison llvm-dev libjemalloc-dev glslc pkg-config wget ovmf
     ```
     -   For Arch based distros:
+    ```sh
+    pacman -Syu base-devel git wget python python-pip python-setuptools \
+      python-wheel ninja meson glib2 glib2-devel pixman gtk3 nasm acpica \
+      llvm shaderc jemalloc flex bison util-linux-libs edk2-ovmf
     ```
-    pacman -Syu make python3 gcc ninja meson glib2 glib2-devel base-devel pixman gtk3 nasm
+
+-   Run `./scripts/apply_patches.sh`
+    -   Initializes submodules, downloads SPIR-V/GLSL grammar files if needed, runs standalone JIT checks, builds EDK2 BaseTools, applies patches, and creates symlinks to the submodules.
+    -   Pass `--force` (or `-f`) to restore submodules to a clean state before applying patches.
+
+-   Run `./scripts/build_all.sh [DEBUG|RELEASE] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]...`
+    -   Builds QEMU, EDK2 (Option ROM + UEFI apps), and the custom shader compiler.
+    -   You can also build components individually via `./scripts/build_qemu.sh`, `./scripts/build_edk2.sh`, and `./scripts/build_compiler.sh`.
+    -   The default build type is `DEBUG`; omitting `[DEBUG|RELEASE]` reuses the last build type saved in `.last_build_type`. Passing `RELEASE` enables optimized QEMU builds (`jemalloc`, LTO, `-O3 -march=native`).
+    -   **Component compiler defines** (tracked via `.last_qemu_defines` / `.last_uefi_defines`, automatically reconfiguring QEMU or cleaning EDK2 GPUemu modules when changed):
+        -   `--gpu-define NAME[=VALUE]` (passed to QEMU): e.g. `GPU_DEBUG` or `ASSERTS_ENABLED`.
+        -   `--uefi-define NAME[=VALUE]` (passed to EDK2): e.g. `MEM_DEBUG` or `ASSERTS_ENABLED`.
+    ```sh
+    # Example: RELEASE build with runtime assertions enabled on both sides
+    ./scripts/build_all.sh RELEASE --gpu-define ASSERTS_ENABLED --uefi-define ASSERTS_ENABLED
     ```
-
-
--   Run `scripts/apply_patches.sh`
-    -   This prepares submodules, applies patches to them, and symlinks directories to their respective submodules.
-
--   Run `scripts/build_all.sh`
-    -   This builds both QEMU and EDK2. The default build type is `DEBUG`. You can use different build types by passing the name as a parameter (currently supports only `RELEASE`).
 
 ## Running
 
@@ -64,6 +78,19 @@ You can run applications interactively inside the shell, or pass them as argumen
 
   # List all available tests
   ./scripts/run.sh TestHarness --test-list
+  ```
+
+- **Automated Functional Test Runner (`scripts/test_functional.py`)**:
+  Runs `TestHarness.efi` headlessly inside QEMU and reports verdicts from `serial.log`:
+  ```bash
+  # Run all functional tests (auto-detects last build type and KVM)
+  python3 ./scripts/test_functional.py [DEBUG|RELEASE] [TestHarnessArgs]
+
+  # Disable KVM and fall back to software CPU emulation (e.g., CI / VMs / containers)
+  python3 ./scripts/test_functional.py RELEASE --force-disable-kvm
+
+  # Filter tests and adjust timeout
+  python3 ./scripts/test_functional.py --timeout 120 --test-case=raster.*
   ```
 
 - **Debugging**:
