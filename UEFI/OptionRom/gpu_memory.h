@@ -7,18 +7,43 @@
 #define PAGE_SIZE 64
 #define GPU_NO_MEM 0xFFFFFFFF
 
+#define GPU_BUDDY_MAX_ORDER  25
+#define GPU_BUDDY_NUM_ORDERS (GPU_BUDDY_MAX_ORDER + 1)
+#define GPU_BUDDY_NONE       0xFFFFFFFF
+
+typedef enum {
+    GpuBuddyStateTail      = 0,
+    GpuBuddyStateFree      = 1,
+    GpuBuddyStateAllocated = 2
+} GPU_BUDDY_BLOCK_STATE;
+
+typedef struct {
+    UINT32 Prev;
+    UINT32 Next;
+    UINT8  Order;
+    UINT8  State;
+} GPU_BUDDY_NODE;
+
 
 struct GpuMemoryAllocator {
-    // Memory Allocation vars
+    // Buddy allocator state
     UINT32 pageCount;
     UINT32 totalMemSize;
+    UINT8  maxOrder;
 
-    BOOLEAN *pageStatus;
-    UINT32  *pageAllocationSizes;
+    UINT32 freeLists[GPU_BUDDY_NUM_ORDERS];
+    UINT32 freeBlockCounts[GPU_BUDDY_NUM_ORDERS];
+    UINT32 freeOrderMask;
+
+    UINT32 usedPages;
+    UINT32 allocationCount;
+
+    GPU_BUDDY_NODE *nodes;
 
 #ifdef MEM_DEBUG
-    // Only present in DEBUG builds to store tag strings
-    CHAR8 **allocationTags;
+    CHAR8  **allocationTags;
+    UINT32  *requestedSizes;
+    UINT32   totalRequestedBytes;
 #endif
 
     VRAMADDR baseAddr;
