@@ -849,6 +849,10 @@ void gpu_render_mesh_tasks_simt(void *opaque)
 
     if (prim_count > 0 && transformed_vertices != NULL)
     {
+        /* Mesh shader pipeline stores outputs in TransformedVertex fields (varyings == NULL),
+           so clear any stale vertex shader output mask during mesh rasterization. */
+        uint32_t saved_vs_output_mask = gpu->vs_output_location_mask;
+        gpu->vs_output_location_mask = 0;
         dispatch_mesh_rasterization(
             gpu,
             transformed_vertices,
@@ -857,6 +861,7 @@ void gpu_render_mesh_tasks_simt(void *opaque)
             prim_count,
             mesh_prim_type,
             shader_point_size);
+        gpu->vs_output_location_mask = saved_vs_output_mask;
     }
 
     free(assembled_triangles);

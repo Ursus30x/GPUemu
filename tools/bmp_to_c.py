@@ -177,13 +177,19 @@ def convert_bmp_to_array(input_filepath, output_header_path):
         # --------------------------------------------------------
 
         for i, value in enumerate(pixels):
+            if i % 36 == 0:
+                f.write("    ")
 
             f.write(f"{value}")
 
             if i != len(pixels) - 1:
-                f.write(", ")
+                f.write(",")
+                if (i + 1) % 36 == 0:
+                    f.write("\n")
+                else:
+                    f.write(" ")
 
-        f.write("};\n")
+        f.write("\n};\n")
 
     # ------------------------------------------------------------
     # SUMMARY

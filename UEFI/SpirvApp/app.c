@@ -109,7 +109,7 @@ VOID GetTimeSeconds(OUT float *TimeOut) {
 
 
 
-VOID Test3DTrianglesSimt(){
+VOID Test3DTrianglesSimt(VOID){
     EFI_INPUT_KEY Key;
 
     // --- Data Definitions ---
@@ -211,6 +211,8 @@ VOID Test3DTrianglesSimt(){
         }
 
         mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF000000);
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
         
         mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_vertex_shader));
         mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_fragment_shader));
@@ -256,7 +258,7 @@ VOID Test3DTrianglesSimt(){
     FpsCounterShowStats();
 }
 
-VOID TestComputeShader() {
+VOID TestComputeShader(VOID) {
 
     #include "vec_add.h"
     VRAMADDR hCS = GPU_NULL_ADDR;
@@ -388,7 +390,7 @@ VOID TestBarrierComputeShader(VOID) {
     Print(L"GOP3D: Barrier Compute Shader Test Complete.\n");
 }
 
-VOID TestShaderArt() {
+VOID TestShaderArt(VOID) {
     EFI_INPUT_KEY Key;
 
     Vec3 vertices[] = {
@@ -447,6 +449,8 @@ VOID TestShaderArt() {
         }
 
         mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF000000);
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
 
         mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_vertex_shader));
         mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_fragment_shader));
@@ -480,14 +484,14 @@ VOID TestShaderArt() {
     mGOP3D->GpuSetMode(mGOP3D, 0);
     FpsCounterShowStats();
 }
-VOID Test3DObszar()
+#include "image.h"
+
+VOID Test3DObszar(VOID)
 {
     EFI_INPUT_KEY Key;
     #include "sampler_vs.h"
 
     #include "sampler_fs.h"
-
-    #include "image.h"
 
   
     Vec3 vertices[] = {
@@ -554,18 +558,26 @@ VOID Test3DObszar()
     GOP_3D_TEXTURE_DESC tex_desc;
     SetMem(&tex_desc, sizeof(tex_desc), 0);
     tex_desc.DataAddr = GPU_NULL_ADDR;
-    tex_desc.Width = 200;
-    tex_desc.Height = 200;
-    tex_desc.Channels = 3;
+    tex_desc.Width = IMAGE_WIDTH;
+    tex_desc.Height = IMAGE_HEIGHT;
+    tex_desc.Depth = 1;
+    tex_desc.Channels = IMAGE_CHANNELS;
+    tex_desc.Dimention = Gop3dTexture2D;
     tex_desc.Filter = Gop3dFilterLinear;
     tex_desc.Wrap = Gop3dWrapRepeat;
+    tex_desc.WrapU = Gop3dWrapRepeat;
+    tex_desc.WrapV = Gop3dWrapRepeat;
+    tex_desc.NumMipLevels = 1;
+    tex_desc.MaxAnisotropy = 1.0f;
+
+    Gop3dCalculateMipMapOffsets(&tex_desc);
 
     mGOP3D->GpuCmdBegin(mGOP3D);
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, vertices, sizeof(vertices), &hVBO);
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  indices,    sizeof(indices),    &hIBO);
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_vertex_shader, sizeof(bin_vertex_shader), &hVS);
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_fragment_shader, sizeof(bin_fragment_shader), &hFS);
-    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeTexture, image, sizeof(image), &hTexData);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeTexture, (VOID *)image, sizeof(image), &hTexData);
 
     tex_desc.DataAddr = hTexData;
     mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeTextureDesc, &tex_desc, sizeof(tex_desc), &hTexDesc);
@@ -616,6 +628,8 @@ VOID Test3DObszar()
         }
 
         mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF000000);
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
         
         mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_vertex_shader));
         mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_fragment_shader));
@@ -659,7 +673,7 @@ VOID Test3DObszar()
     FpsCounterShowStats();
 }
 
-VOID Test3DVolumeSimt()
+VOID Test3DVolumeSimt(VOID)
 {
     EFI_INPUT_KEY Key;
     #include "volume3d_vs.h"
@@ -977,7 +991,7 @@ VOID TestSmokeVolume3D(VOID)
 
     FpsCounterShowStats();
 }
-VOID TestBlendingSimt() {
+VOID TestBlendingSimt(VOID) {
     EFI_INPUT_KEY Key;
 
     // --- Data Definitions ---
@@ -1132,7 +1146,7 @@ VOID TestBlendingSimt() {
     FpsCounterShowStats();
 }
 
-VOID TestPrimitivesSimt() {
+VOID TestPrimitivesSimt(VOID) {
     EFI_INPUT_KEY Key;
     EFI_STATUS Status;
 
@@ -2483,7 +2497,562 @@ VOID TestMeshShaderScene(VOID)
     FpsCounterShowStats();
 }
 
-EFI_STATUS EFIAPI Test() {
+/*==========================================================================*/
+/*    COUNTRYSIDE VILLAGE SCENE (MILL, HOUSE, FARM, TREES, LAMPS, SMOKE) */
+/*==========================================================================*/
+
+typedef struct {
+    float Pos[3];
+    float Normal[3];
+    float Color[4]; // rgb = albedo, a = AO (2.0 = emissive gaslight)
+} SceneVertex;
+
+#include "house_2x2_model.h"
+#include "mill_3x3_model.h"
+#include "farm_5x5_model.h"
+#include "tree_oak_model.h"
+#include "tree_pine_model.h"
+#include "gas_lamp_model.h"
+
+#define VILLAGE_MAX_VERTS       20000
+#define VILLAGE_MAX_TRIS        10000
+#define VILLAGE_NUM_LAMPS       2
+#define VILLAGE_NUM_CHIMNEYS    3
+#define VILLAGE_PUFFS_PER_CHIM  3
+#define VILLAGE_TOTAL_PUFFS     (VILLAGE_NUM_CHIMNEYS * VILLAGE_PUFFS_PER_CHIM)
+#define VILLAGE_SMOKE_MAX_VERTS (VILLAGE_TOTAL_PUFFS * 24)
+#define VILLAGE_SMOKE_MAX_TRIS  (VILLAGE_TOTAL_PUFFS * 12)
+#define VILLAGE_HALO_VERTS      (VILLAGE_NUM_LAMPS * 4)
+#define VILLAGE_HALO_TRIS       (VILLAGE_NUM_LAMPS * 2)
+
+typedef struct {
+    float Pos[3];
+    float Normal[3];
+    float Color[4]; // rgb = albedo/tint, a = palette AO (2.0 = gaslight, 3.x = foliage) or alpha
+    float Uvw[3];   // 3D smoke uvw or billboard uv
+} VillageVertex;
+
+typedef struct {
+    VillageVertex *Verts;
+    UINT32         VertCount;
+    UINT32         MaxVerts;
+    Triangle      *Tris;
+    UINT32         TriCount;
+    UINT32         MaxTris;
+} VillageMeshBuilder;
+
+// SIMT-aligned UBO for street_scene_vs.h / street_scene_fs.h
+// Layout: 1 mat4 (1024B) + 4 vec4 (1024B) = 32 floats * 16 lanes = 2048 bytes
+typedef struct {
+    float data[32 * 16];
+} VillageSceneUBO;
+
+STATIC VOID VillagePackVec4Simt(float *dst, UINT32 *idx, float x, float y, float z, float w)
+{
+    float v[4] = { x, y, z, w };
+    for (int c = 0; c < 4; c++) {
+        for (int lane = 0; lane < 16; lane++) {
+            dst[(*idx)++] = v[c];
+        }
+    }
+}
+
+STATIC VOID VillagePackMat4Simt(float *dst, UINT32 *idx, Mat4 *m)
+{
+    for (int col = 0; col < 4; col++) {
+        for (int row = 0; row < 4; row++) {
+            float val = m->m[row][col];
+            for (int lane = 0; lane < 16; lane++) {
+                dst[(*idx)++] = val;
+            }
+        }
+    }
+}
+
+STATIC VOID VillagePackUBO(
+    Mat4 *mvp,
+    const float viewPos[3],  float time,
+    const float lightDir[3], float mode,
+    const float lamps[VILLAGE_NUM_LAMPS][4],
+    VillageSceneUBO *ubo
+)
+{
+    UINT32 idx = 0;
+    VillagePackMat4Simt(ubo->data, &idx, mvp);
+    VillagePackVec4Simt(ubo->data, &idx, viewPos[0],  viewPos[1],  viewPos[2],  time);
+    VillagePackVec4Simt(ubo->data, &idx, lightDir[0], lightDir[1], lightDir[2], mode);
+    for (int i = 0; i < VILLAGE_NUM_LAMPS; i++) {
+        VillagePackVec4Simt(ubo->data, &idx, lamps[i][0], lamps[i][1], lamps[i][2], lamps[i][3]);
+    }
+}
+
+STATIC VOID VillagePushQuad(
+    VillageMeshBuilder *mb,
+    const float p0[3], const float p1[3], const float p2[3], const float p3[3],
+    const float n[3],
+    float r, float g, float b, float ao
+)
+{
+    if (mb->VertCount + 4 > mb->MaxVerts || mb->TriCount + 2 > mb->MaxTris) {
+        return;
+    }
+    UINT32 base = mb->VertCount;
+    const float *pts[4] = { p0, p1, p2, p3 };
+    for (int i = 0; i < 4; i++) {
+        VillageVertex *v = &mb->Verts[base + i];
+        v->Pos[0]    = pts[i][0]; v->Pos[1]    = pts[i][1]; v->Pos[2]    = pts[i][2];
+        v->Normal[0] = n[0];      v->Normal[1] = n[1];      v->Normal[2] = n[2];
+        v->Color[0]  = r;         v->Color[1]  = g;         v->Color[2]  = b;
+        v->Color[3]  = ao;
+        v->Uvw[0]    = 0.0f;      v->Uvw[1]    = 0.0f;      v->Uvw[2]    = 0.0f;
+    }
+    mb->Tris[mb->TriCount].a = base + 0; mb->Tris[mb->TriCount].b = base + 1; mb->Tris[mb->TriCount].c = base + 2; mb->TriCount++;
+    mb->Tris[mb->TriCount].a = base + 0; mb->Tris[mb->TriCount].b = base + 2; mb->Tris[mb->TriCount].c = base + 3; mb->TriCount++;
+    mb->VertCount += 4;
+}
+
+STATIC VOID VillageAppendModel(
+    VillageMeshBuilder *mb,
+    CONST SceneVertex *srcVerts, UINT32 srcVertCount,
+    CONST Triangle *srcTris,        UINT32 srcTriCount,
+    float tx, float ty, float tz,
+    float rotY,
+    float scale
+)
+{
+    if (mb->VertCount + srcVertCount > mb->MaxVerts || mb->TriCount + srcTriCount > mb->MaxTris) {
+        return;
+    }
+
+    float cy, sy;
+    Cos(rotY, &cy);
+    Sin(rotY, &sy);
+
+    UINT32 base = mb->VertCount;
+    for (UINT32 i = 0; i < srcVertCount; i++) {
+        float px = srcVerts[i].Pos[0] * scale;
+        float py = srcVerts[i].Pos[1] * scale;
+        float pz = srcVerts[i].Pos[2] * scale;
+
+        float nx = srcVerts[i].Normal[0];
+        float ny = srcVerts[i].Normal[1];
+        float nz = srcVerts[i].Normal[2];
+
+        VillageVertex *dst = &mb->Verts[base + i];
+        dst->Pos[0]    = px * cy + pz * sy + tx;
+        dst->Pos[1]    = py + ty;
+        dst->Pos[2]    = -px * sy + pz * cy + tz;
+        dst->Normal[0] = nx * cy + nz * sy;
+        dst->Normal[1] = ny;
+        dst->Normal[2] = -nx * sy + nz * cy;
+        dst->Color[0]  = srcVerts[i].Color[0];
+        dst->Color[1]  = srcVerts[i].Color[1];
+        dst->Color[2]  = srcVerts[i].Color[2];
+        dst->Color[3]  = srcVerts[i].Color[3];
+        dst->Uvw[0]    = 0.0f;
+        dst->Uvw[1]    = 0.0f;
+        dst->Uvw[2]    = 0.0f;
+    }
+
+    for (UINT32 i = 0; i < srcTriCount; i++) {
+        mb->Tris[mb->TriCount + i].a = base + srcTris[i].a;
+        mb->Tris[mb->TriCount + i].b = base + srcTris[i].b;
+        mb->Tris[mb->TriCount + i].c = base + srcTris[i].c;
+    }
+
+    mb->VertCount += srcVertCount;
+    mb->TriCount  += srcTriCount;
+}
+
+STATIC VOID VillageBuildStaticScene(VillageMeshBuilder *mb)
+{
+    float halfExtent = 5.80f;
+    float upN[3]     = { 0.0f, 1.0f, 0.0f };
+
+    // 1. Simple solid-color ground plane
+    float p0[3] = { -halfExtent, 0.0f,  halfExtent };
+    float p1[3] = {  halfExtent, 0.0f,  halfExtent };
+    float p2[3] = {  halfExtent, 0.0f, -halfExtent };
+    float p3[3] = { -halfExtent, 0.0f, -halfExtent };
+    VillagePushQuad(mb, p0, p1, p2, p3, upN, 0.27f, 0.35f, 0.21f, 0.90f);
+
+    // 2. Ported  Buildings: Mill (3x3), House (2x2), Farm (5x5)
+    VillageAppendModel(mb, mill_3x3_vertices,  MILL_3X3_VERTEX_COUNT,  mill_3x3_triangles,  MILL_3X3_TRIANGLE_COUNT,  -2.05f, 0.01f, -2.55f, 0.0f, 1.0f);
+    VillageAppendModel(mb, house_2x2_vertices, HOUSE_2X2_VERTEX_COUNT, house_2x2_triangles, HOUSE_2X2_TRIANGLE_COUNT,  1.55f, 0.01f, -2.35f, 0.0f, 1.0f);
+    VillageAppendModel(mb, farm_5x5_vertices,  FARM_5X5_VERTEX_COUNT,  farm_5x5_triangles,  FARM_5X5_TRIANGLE_COUNT,  -1.15f, 0.01f,  3.15f, 0.0f, 1.0f);
+
+    // 3. Ported Oak & Pine Trees framing the countryside scene
+    VillageAppendModel(mb, tree_oak_vertices,  TREE_OAK_VERTEX_COUNT,  tree_oak_triangles,  TREE_OAK_TRIANGLE_COUNT,   3.15f, 0.01f,  1.85f, 0.4f, 1.05f);
+    VillageAppendModel(mb, tree_oak_vertices,  TREE_OAK_VERTEX_COUNT,  tree_oak_triangles,  TREE_OAK_TRIANGLE_COUNT,  -4.45f, 0.01f, -0.45f, 1.3f, 1.00f);
+    VillageAppendModel(mb, tree_oak_vertices,  TREE_OAK_VERTEX_COUNT,  tree_oak_triangles,  TREE_OAK_TRIANGLE_COUNT,   3.95f, 0.01f, -1.95f, 2.1f, 0.95f);
+
+    VillageAppendModel(mb, tree_pine_vertices, TREE_PINE_VERTEX_COUNT, tree_pine_triangles, TREE_PINE_TRIANGLE_COUNT,  3.85f, 0.01f,  3.55f, 0.6f, 1.05f);
+    VillageAppendModel(mb, tree_pine_vertices, TREE_PINE_VERTEX_COUNT, tree_pine_triangles, TREE_PINE_TRIANGLE_COUNT, -4.35f, 0.01f, -3.75f, 1.8f, 1.15f);
+    VillageAppendModel(mb, tree_pine_vertices, TREE_PINE_VERTEX_COUNT, tree_pine_triangles, TREE_PINE_TRIANGLE_COUNT,  2.55f, 0.01f,  4.10f, 2.5f, 1.00f);
+
+    // 4. Two Ported Street Gas Lamps
+    VillageAppendModel(mb, gas_lamp_vertices, GAS_LAMP_VERTEX_COUNT, gas_lamp_triangles, GAS_LAMP_TRIANGLE_COUNT, -0.15f, 0.01f, -1.05f, 0.0f, 1.75f);
+    VillageAppendModel(mb, gas_lamp_vertices, GAS_LAMP_VERTEX_COUNT, gas_lamp_triangles, GAS_LAMP_TRIANGLE_COUNT,  1.75f, 0.01f,  1.05f, 0.0f, 1.75f);
+}
+
+STATIC VOID VillageUpdateSmokeVerts(
+    VillageVertex *smokeVerts,
+    Triangle *smokeTris,
+    const float chimneys[VILLAGE_NUM_CHIMNEYS][3],
+    float t
+)
+{
+    VillageMeshBuilder smb = {
+        smokeVerts, 0, VILLAGE_SMOKE_MAX_VERTS,
+        smokeTris,  0, VILLAGE_SMOKE_MAX_TRIS
+    };
+
+    for (UINT32 c = 0; c < VILLAGE_NUM_CHIMNEYS; c++) {
+        for (UINT32 p = 0; p < VILLAGE_PUFFS_PER_CHIM; p++) {
+            float raw = t * 0.22f + (float)p * (1.0f / (float)VILLAGE_PUFFS_PER_CHIM) + (float)c * 0.19f;
+            float phase = raw - (float)((INT32)raw);
+            if (phase < 0.0f) phase += 1.0f;
+
+            float sway;
+            Sin(t * 1.2f + phase * 4.5f + (float)c * 1.7f, &sway);
+
+            float cx = chimneys[c][0] + phase * 0.85f + 0.10f * sway * phase;
+            float cy = chimneys[c][1] + 0.18f + phase * 2.10f;
+            float cz = chimneys[c][2] + phase * 0.30f + 0.06f * sway * phase;
+            float hs = 0.10f + 0.17f * phase;
+
+            float fadeSin;
+            Sin(phase * PI, &fadeSin);
+            float alpha = fadeSin * 0.54f;
+            float r = 0.78f + 0.10f * phase;
+            float g = 0.76f + 0.10f * phase;
+            float b = 0.73f + 0.10f * phase;
+
+            float x0 = cx - hs, x1 = cx + hs;
+            float y0 = cy - hs, y1 = cy + hs;
+            float z0 = cz - hs, z1 = cz + hs;
+
+            float t0[3] = { x0, y1, z1 }, t1[3] = { x1, y1, z1 }, t2[3] = { x1, y1, z0 }, t3[3] = { x0, y1, z0 };
+            float d0[3] = { x0, y0, z0 }, d1[3] = { x1, y0, z0 }, d2[3] = { x1, y0, z1 }, d3[3] = { x0, y0, z1 };
+            float f0[3] = { x0, y0, z1 }, f1[3] = { x1, y0, z1 }, f2[3] = { x1, y1, z1 }, f3[3] = { x0, y1, z1 };
+            float b0[3] = { x1, y0, z0 }, b1[3] = { x0, y0, z0 }, b2[3] = { x0, y1, z0 }, b3[3] = { x1, y1, z0 };
+            float l0[3] = { x0, y0, z0 }, l1[3] = { x0, y0, z1 }, l2[3] = { x0, y1, z1 }, l3[3] = { x0, y1, z0 };
+            float r0[3] = { x1, y0, z1 }, r1[3] = { x1, y0, z0 }, r2[3] = { x1, y1, z0 }, r3[3] = { x1, y1, z1 };
+
+            float nUp[3] = {  0.0f,  1.0f,  0.0f };
+            float nDn[3] = {  0.0f, -1.0f,  0.0f };
+            float nFr[3] = {  0.0f,  0.0f,  1.0f };
+            float nBk[3] = {  0.0f,  0.0f, -1.0f };
+            float nLt[3] = { -1.0f,  0.0f,  0.0f };
+            float nRt[3] = {  1.0f,  0.0f,  0.0f };
+
+            VillagePushQuad(&smb, t0, t1, t2, t3, nUp, r, g, b, alpha);
+            VillagePushQuad(&smb, d0, d1, d2, d3, nDn, r, g, b, alpha);
+            VillagePushQuad(&smb, f0, f1, f2, f3, nFr, r, g, b, alpha);
+            VillagePushQuad(&smb, b0, b1, b2, b3, nBk, r, g, b, alpha);
+            VillagePushQuad(&smb, l0, l1, l2, l3, nLt, r, g, b, alpha);
+            VillagePushQuad(&smb, r0, r1, r2, r3, nRt, r, g, b, alpha);
+        }
+    }
+}
+
+STATIC VOID VillageUpdateHaloVerts(
+    VillageVertex *haloVerts,
+    const float lamps[VILLAGE_NUM_LAMPS][4],
+    const float camRight[3],
+    const float camUp[3],
+    float t
+)
+{
+    for (UINT32 i = 0; i < VILLAGE_NUM_LAMPS; i++) {
+        float fl;
+        Sin(t * 8.5f + (float)i * 2.1f, &fl);
+        float hs = 0.62f + 0.05f * fl;
+
+        float rx = camRight[0] * hs, ry = camRight[1] * hs, rz = camRight[2] * hs;
+        float ux = camUp[0]    * hs, uy = camUp[1]    * hs, uz = camUp[2]    * hs;
+
+        float cx = lamps[i][0], cy = lamps[i][1], cz = lamps[i][2];
+        float alpha = 0.78f + 0.10f * fl;
+
+        UINT32 b = i * 4;
+        float corners[4][3] = {
+            { cx - rx - ux, cy - ry - uy, cz - rz - uz },
+            { cx + rx - ux, cy + ry - uy, cz + rz - uz },
+            { cx + rx + ux, cy + ry + uy, cz + rz + uz },
+            { cx - rx + ux, cy - ry + uy, cz - rz + uz }
+        };
+        float uvs[4][2] = {
+            { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f }
+        };
+
+        for (int k = 0; k < 4; k++) {
+            VillageVertex *v = &haloVerts[b + k];
+            v->Pos[0]    = corners[k][0]; v->Pos[1]    = corners[k][1]; v->Pos[2]    = corners[k][2];
+            v->Normal[0] = 0.0f;          v->Normal[1] = 1.0f;          v->Normal[2] = 0.0f;
+            v->Color[0]  = 1.0f;          v->Color[1]  = 0.80f;         v->Color[2]  = 0.36f;
+            v->Color[3]  = alpha;
+            v->Uvw[0]    = uvs[k][0];     v->Uvw[1]    = uvs[k][1];     v->Uvw[2]    = 0.0f;
+        }
+    }
+}
+
+VOID TestStreetScene(VOID)
+{
+    EFI_INPUT_KEY Key;
+
+    #include "street_scene_vs.h"
+    #include "street_scene_fs.h"
+
+    VillageVertex *villageVerts = (VillageVertex *)AllocateZeroPool(VILLAGE_MAX_VERTS * sizeof(VillageVertex));
+    Triangle      *villageTris  = (Triangle *)AllocateZeroPool(VILLAGE_MAX_TRIS * sizeof(Triangle));
+    if (villageVerts == NULL || villageTris == NULL) {
+        Print(L"ERROR: Failed to allocate Victorian Village mesh buffers!\n");
+        if (villageVerts != NULL) FreePool(villageVerts);
+        if (villageTris  != NULL) FreePool(villageTris);
+        return;
+    }
+
+    STATIC VillageVertex sSmokeVerts[VILLAGE_SMOKE_MAX_VERTS];
+    STATIC Triangle      sSmokeTris[VILLAGE_SMOKE_MAX_TRIS];
+    STATIC VillageVertex sHaloVerts[VILLAGE_HALO_VERTS];
+    STATIC Triangle      sHaloTris[VILLAGE_HALO_TRIS];
+
+    STATIC VillageSceneUBO sUboVillage;
+    STATIC VillageSceneUBO sUboSmoke;
+    STATIC VillageSceneUBO sUboHalo;
+
+    VillageMeshBuilder mb = {
+        villageVerts, 0, VILLAGE_MAX_VERTS,
+        villageTris,  0, VILLAGE_MAX_TRIS
+    };
+    VillageBuildStaticScene(&mb);
+
+    for (UINT32 i = 0; i < VILLAGE_NUM_LAMPS; i++) {
+        UINT32 b = i * 4;
+        sHaloTris[i * 2 + 0].a = b + 0; sHaloTris[i * 2 + 0].b = b + 1; sHaloTris[i * 2 + 0].c = b + 2;
+        sHaloTris[i * 2 + 1].a = b + 0; sHaloTris[i * 2 + 1].b = b + 2; sHaloTris[i * 2 + 1].c = b + 3;
+    }
+
+    const float chimneys[VILLAGE_NUM_CHIMNEYS][3] = {
+        { -2.95f, 3.51f, -3.55f }, // mill_3x3 chimney
+        {  2.10f, 2.86f, -2.62f }, // house_2x2 chimney
+        {  0.81f, 2.46f,  4.03f }  // farm_5x5 chimney
+    };
+    const float lampBasePos[VILLAGE_NUM_LAMPS][3] = {
+        { -0.15f, 0.01f + 0.615f * 1.75f, -1.05f },
+        {  1.75f, 0.01f + 0.615f * 1.75f,  1.05f }
+    };
+
+    float initCamR[3] = { 1.0f, 0.0f, 0.0f };
+    float initCamU[3] = { 0.0f, 1.0f, 0.0f };
+    float initLamps[VILLAGE_NUM_LAMPS][4];
+    for (int i = 0; i < VILLAGE_NUM_LAMPS; i++) {
+        initLamps[i][0] = lampBasePos[i][0];
+        initLamps[i][1] = lampBasePos[i][1];
+        initLamps[i][2] = lampBasePos[i][2];
+        initLamps[i][3] = 1.0f;
+    }
+    VillageUpdateSmokeVerts(sSmokeVerts, sSmokeTris, chimneys, 0.0f);
+    VillageUpdateHaloVerts(sHaloVerts, initLamps, initCamR, initCamU, 0.0f);
+
+    VRAMADDR hVS         = GPU_NULL_ADDR;
+    VRAMADDR hFS         = GPU_NULL_ADDR;
+    VRAMADDR hVillageVBO = GPU_NULL_ADDR, hVillageIBO = GPU_NULL_ADDR;
+    VRAMADDR hSmokeVBO   = GPU_NULL_ADDR, hSmokeIBO   = GPU_NULL_ADDR;
+    VRAMADDR hHaloVBO    = GPU_NULL_ADDR, hHaloIBO    = GPU_NULL_ADDR;
+    VRAMADDR hUboVillage = GPU_NULL_ADDR;
+    VRAMADDR hUboSmoke   = GPU_NULL_ADDR;
+    VRAMADDR hUboHalo    = GPU_NULL_ADDR;
+
+    mGOP3D->GpuSetMode(mGOP3D, 1);
+
+    // Upload shaders, batched  village, simple rising smoke cubes, and lamp halos
+    mGOP3D->GpuCmdBegin(mGOP3D);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_street_scene_vs, sizeof(bin_street_scene_vs), &hVS);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeShaderCode, bin_street_scene_fs, sizeof(bin_street_scene_fs), &hFS);
+
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, villageVerts, mb.VertCount * sizeof(VillageVertex), &hVillageVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  villageTris,  mb.TriCount  * sizeof(Triangle),      &hVillageIBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, sSmokeVerts,  sizeof(sSmokeVerts),                  &hSmokeVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  sSmokeTris,   sizeof(sSmokeTris),                   &hSmokeIBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeVertex, sHaloVerts,   sizeof(sHaloVerts),                   &hHaloVBO);
+    mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeIndex,  sHaloTris,    sizeof(sHaloTris),                    &hHaloIBO);
+
+    // Bind shaders and vertex layout ONCE (zero per-frame JIT recompiles!)
+    mGOP3D->GpuCmdBindVertShader(mGOP3D, hVS, sizeof(bin_street_scene_vs));
+    mGOP3D->GpuCmdBindFragShader(mGOP3D, hFS, sizeof(bin_street_scene_fs));
+
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 0, 3, Gop3dAttribFloat, FALSE, sizeof(VillageVertex), (UINT32)OFFSET_OF(VillageVertex, Pos));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 0);
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 1, 3, Gop3dAttribFloat, FALSE, sizeof(VillageVertex), (UINT32)OFFSET_OF(VillageVertex, Normal));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 1);
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 2, 4, Gop3dAttribFloat, FALSE, sizeof(VillageVertex), (UINT32)OFFSET_OF(VillageVertex, Color));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 2);
+    mGOP3D->GpuCmdVertexAttribPointer(mGOP3D, 3, 3, Gop3dAttribFloat, FALSE, sizeof(VillageVertex), (UINT32)OFFSET_OF(VillageVertex, Uvw));
+    mGOP3D->GpuCmdEnableVertexAttribArray(mGOP3D, 3);
+
+    mGOP3D->GpuCmdEnd(mGOP3D);
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    Print(L"========================================================================\n");
+    Print(L"   COUNTRYSIDE SCENE: Mill, House, Farm, Oak/Pine Trees & Gas Lamps  \n");
+    Print(L"  Assets: mill_3x3, house_2x2, farm_5x5, tree_oak(x3), tree_pine(x3),   \n");
+    Print(L"          gas_lamp(x2) [%u tris batched] + Rising Chimney Smoke Cubes   \n", mb.TriCount);
+    Print(L"  Press any key to exit scene.                                          \n");
+    Print(L"========================================================================\n");
+
+    Mat4 proj;
+    Mat4_Perspective(PI / 3.4f, 640.0f / 480.0f, 2.0f, 30.0f, &proj);
+
+    float lightDir[3] = { -0.45f, 0.78f, 0.48f };
+
+    FpsCounterStart();
+    mTimerInit = FALSE;
+    float startTime = 0.0f;
+    GetTimeSeconds(&startTime);
+
+    while (TRUE) {
+        if (gST->ConIn->ReadKeyStroke(gST->ConIn, &Key) == EFI_SUCCESS) {
+            break;
+        }
+
+        float now = 0.0f;
+        GetTimeSeconds(&now);
+        float t = now - startTime;
+
+        float pitchWave, distWave;
+        Sin(t * 0.30f, &pitchWave);
+        Cos(t * 0.22f, &distWave);
+        float camYaw   = 0.35f + t * 0.24f;
+        float camPitch = 0.40f + 0.08f * pitchWave;
+        float camDist  = 12.2f + 0.90f * distWave;
+
+        float cy, sy, cp, sp;
+        Cos(camYaw,   &cy); Sin(camYaw,   &sy);
+        Cos(camPitch, &cp); Sin(camPitch, &sp);
+
+        float targetPos[3] = { -0.25f, 1.25f, 0.10f };
+        float camPos[3] = {
+            targetPos[0] + camDist * cp * sy,
+            targetPos[1] + camDist * sp,
+            targetPos[2] + camDist * cp * cy
+        };
+
+        float camRight[3], camUp[3];
+        Mat4 view, viewProj;
+        Mat4_LookAt(
+            camPos[0],    camPos[1],    camPos[2],
+            targetPos[0], targetPos[1], targetPos[2],
+            0.0f, 1.0f, 0.0f,
+            &view, camRight, camUp
+        );
+        Mat4_Mul(&proj, &view, &viewProj);
+
+        // Per-lamp organic flickering intensity
+        float lamps[VILLAGE_NUM_LAMPS][4];
+        for (int i = 0; i < VILLAGE_NUM_LAMPS; i++) {
+            float fl1, fl2;
+            Sin(t * 7.2f + (float)i * 1.9f, &fl1);
+            Cos(t * 13.7f + (float)i * 2.7f, &fl2);
+            lamps[i][0] = lampBasePos[i][0];
+            lamps[i][1] = lampBasePos[i][1];
+            lamps[i][2] = lampBasePos[i][2];
+            lamps[i][3] = 1.80f + 0.14f * fl1 + 0.07f * fl2;
+        }
+
+        // Update animated chimney smoke cubes & camera-facing lantern glow halos
+        VillageUpdateSmokeVerts(sSmokeVerts, sSmokeTris, chimneys, t);
+        VillageUpdateHaloVerts(sHaloVerts, lamps, camRight, camUp, t);
+
+        VillagePackUBO(&viewProj, camPos, t, lightDir, 0.0f, lamps, &sUboVillage);
+        VillagePackUBO(&viewProj, camPos, t, lightDir, 1.0f, lamps, &sUboSmoke);
+        VillagePackUBO(&viewProj, camPos, t, lightDir, 2.0f, lamps, &sUboHalo);
+
+        mGOP3D->GpuCmdBegin(mGOP3D);
+
+        if (hUboVillage == GPU_NULL_ADDR) {
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboVillage, sizeof(VillageSceneUBO), &hUboVillage);
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboSmoke,   sizeof(VillageSceneUBO), &hUboSmoke);
+            mGOP3D->GpuCmdTransferBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboHalo,    sizeof(VillageSceneUBO), &hUboHalo);
+        } else {
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboVillage, sizeof(VillageSceneUBO), &hUboVillage);
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboSmoke,   sizeof(VillageSceneUBO), &hUboSmoke);
+            mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeUniform, &sUboHalo,    sizeof(VillageSceneUBO), &hUboHalo);
+        }
+        mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeVertex, sSmokeVerts, sizeof(sSmokeVerts), &hSmokeVBO);
+        mGOP3D->GpuCmdUpdateBuffer(mGOP3D, Gop3dBufferTypeVertex, sHaloVerts,  sizeof(sHaloVerts),  &hHaloVBO);
+
+        // Clear to twilight sky color (matches fogColor in street_scene_fs.h)
+        mGOP3D->GpuCmdClearFrame(mGOP3D, 0xFF172138);
+
+        // PASS 1: Batched Countryside Village (ground + mill + house + farm + trees + lamps)
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hVillageVBO, mb.VertCount);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hVillageIBO, mb.TriCount);
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUboVillage, sizeof(VillageSceneUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, mb.TriCount * 2);
+
+        // PASS 2: Simple Rising Chimney Smoke Cubes (Alpha Blending, DepthWrite = FALSE)
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, TRUE, Gop3dBlendFactorSrcAlpha, Gop3dBlendFactorOneMinusSrcAlpha);
+        mGOP3D->GpuCmdSetDepthWrite(mGOP3D, FALSE);
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hSmokeVBO, VILLAGE_SMOKE_MAX_VERTS);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hSmokeIBO, VILLAGE_SMOKE_MAX_TRIS);
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUboSmoke, sizeof(VillageSceneUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, VILLAGE_SMOKE_MAX_TRIS * 2);
+
+        // PASS 3: Soft Additive Gas-Lantern Glow Halos
+        mGOP3D->GpuCmdSetBlendState(mGOP3D, TRUE, Gop3dBlendFactorSrcAlpha, Gop3dBlendFactorOne);
+        mGOP3D->GpuCmdBindVBO(mGOP3D, hHaloVBO, VILLAGE_HALO_VERTS);
+        mGOP3D->GpuCmdBindIBO(mGOP3D, hHaloIBO, VILLAGE_HALO_TRIS);
+        mGOP3D->GpuCmdBindUBO(mGOP3D, hUboHalo, sizeof(VillageSceneUBO));
+        mGOP3D->GpuCmdDraw(mGOP3D, Gop3dTopologyTriangles, VILLAGE_HALO_TRIS * 2);
+
+        mGOP3D->GpuCmdEnd(mGOP3D);
+        mGOP3D->GpuPresent(mGOP3D);
+        mGOP3D->GpuCmdSync(mGOP3D);
+
+        FpsCounterTick();
+    }
+
+    FpsCounterStop();
+
+    // Restore default blend/depth state before freeing buffers
+    mGOP3D->GpuCmdBegin(mGOP3D);
+    mGOP3D->GpuCmdSetBlendState(mGOP3D, FALSE, Gop3dBlendFactorOne, Gop3dBlendFactorZero);
+    mGOP3D->GpuCmdSetDepthWrite(mGOP3D, TRUE);
+    mGOP3D->GpuCmdEnd(mGOP3D);
+    mGOP3D->GpuSubmitCmd(mGOP3D);
+    mGOP3D->GpuCmdSync(mGOP3D);
+
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hFS);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVillageVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hVillageIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hSmokeVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hSmokeIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hHaloVBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hHaloIBO);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUboVillage);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUboSmoke);
+    mGOP3D->GpuFreeBuffer(mGOP3D, &hUboHalo);
+
+    FreePool(villageVerts);
+    FreePool(villageTris);
+
+    mGOP3D->GpuSetMode(mGOP3D, 0);
+
+    FpsCounterShowStats();
+}
+
+typedef struct {
+    CONST CHAR16 *Title;
+    VOID (*Run)(VOID);
+} SPIRV_DEMO_CASE;
+
+EFI_STATUS EFIAPI Test(VOID) {
     EFI_STATUS Status;
     EFI_INPUT_KEY Key;
 
@@ -2515,82 +3084,36 @@ EFI_STATUS EFIAPI Test() {
           mGraphicsOutput->Mode->Info->HorizontalResolution,
           mGraphicsOutput->Mode->Info->VerticalResolution);
     Print(L"Pixel Format: %d\n", mGraphicsOutput->Mode->Info->PixelFormat);
-    
-#define RUN_SPIRV_DEMO(DemoCall) \
-    do { \
-        mGOP3D->GpuInit(mGOP3D); \
-        DemoCall; \
-        mGOP3D->GpuDestroy(mGOP3D); \
-    } while (0)
 
-    Print(L"Press key for SPIR-V Guest Room OBJ Demo...\n");
+    SPIRV_DEMO_CASE Cases[] = {
+        { L"SPIR-V Compute Shader Test (Vector Add)", TestComputeShader },
+        { L"SPIR-V Barrier Compute Shader Test (Parallel Reduction)", TestBarrierComputeShader },
+        { L"SPIR-V Primitives Demo (Points, Lines, LineStrip, TriStrip, TriFan, Quads)", TestPrimitivesSimt },
+        { L"SPIR-V Full-Screen Shader Art Demo", TestShaderArt },
+        { L"SPIR-V 3D SIMT Triangles Demo (Dual Cubes)", Test3DTrianglesSimt },
+        { L"SPIR-V 2D Texture Sampler Demo (tools/img.bmp)", Test3DObszar },
+        { L"SPIR-V Alpha Blending & Depth Masking Demo", TestBlendingSimt },
+        { L"SPIR-V 3D Volume Texture Demo", Test3DVolumeSimt },
+        { L"SPIR-V 3D Volumetric Smoke Demo", TestSmokeVolume3D },
+        { L"SPIR-V Blinn-Phong Lighting & Vertex Normals Cube Demo", TestPhongLightingSimt },
+        { L"SPIR-V Blinn-Phong Lit 3D Torus Demo", TestTorusPhongSimt },
+        { L"SPIR-V Depth Buffer (Z-Buffer) Visualization Demo", TestDepthBufferView },
+        { L"SPIR-V Guest Room OBJ Demo", TestGuestRoomObj },
+        { L"SPIR-V 3D Task + Mesh Shader Multi-Object Scene Demo", TestMeshShaderScene },
+        { L"SPIR-V Countryside Village Demo (Mill, House, Farm, Trees, Smoke)", TestStreetScene }
+    };
+
+    UINTN TotalCases = sizeof(Cases) / sizeof(Cases[0]);
+    for (UINTN i = 0; i < TotalCases; i++) {
+        Print(L"\n[%u/%u] Press key for %s...\n", (UINT32)(i + 1), (UINT32)TotalCases, Cases[i].Title);
+        WAIT_FOR_KEYPRESS()
+        mGOP3D->GpuInit(mGOP3D);
+        Cases[i].Run();
+        mGOP3D->GpuDestroy(mGOP3D);
+    }
+
+    Print(L"\nAll %u demos completed! Press key to exit...\n", (UINT32)TotalCases);
     WAIT_FOR_KEYPRESS()
-    RUN_SPIRV_DEMO(TestGuestRoomObj());
-    WAIT_FOR_KEYPRESS()
-
-    Print(L"Press key for SPIR-V Depth Buffer (Z-Buffer) Visualization Demo...\n");
-    WAIT_FOR_KEYPRESS()
-    RUN_SPIRV_DEMO(TestDepthBufferView());
-    WAIT_FOR_KEYPRESS()
-
-    Print(L"Press key for SPIR-V 3D Task + Mesh Shader Multi-Object Scene...\n");
-    RUN_SPIRV_DEMO(TestMeshShaderScene());
-    WAIT_FOR_KEYPRESS()
-
-    Print(L"Press key for SPIR-V Compute Shader Test (Vector Add)...\n");
-    RUN_SPIRV_DEMO(TestComputeShader());
-    Print(L"Press key for SPIR-V Barrier Compute Shader Test (Parallel Reduction)...\n");
-    WAIT_FOR_KEYPRESS()
-    RUN_SPIRV_DEMO(TestBarrierComputeShader());
-    Print(L"Press key for SPIR-V Primitives Demo (Points, Lines, LineStrip, TriStrip, TriFan, Quads)...\n");
-
-    WAIT_FOR_KEYPRESS()
-
-    RUN_SPIRV_DEMO(TestPrimitivesSimt());
-
-    Print(L"Press key for SPIR-V 3D SIMT Triangles Demo...\n");
-
-    WAIT_FOR_KEYPRESS()
-
-    RUN_SPIRV_DEMO(Test3DTrianglesSimt());
-
-    WAIT_FOR_KEYPRESS()
-
-    RUN_SPIRV_DEMO(TestShaderArt());
-
-    WAIT_FOR_KEYPRESS()
-
-    RUN_SPIRV_DEMO(Test3DObszar());
-
-    WAIT_FOR_KEYPRESS()
-
-    RUN_SPIRV_DEMO(TestBlendingSimt());
-
-    WAIT_FOR_KEYPRESS()
-
-    Print(L"Press key for SPIR-V 3D Volume Texture & Anisotropic Demo...\n");
-
-    RUN_SPIRV_DEMO(Test3DVolumeSimt());
-
-    WAIT_FOR_KEYPRESS()
-
-    RUN_SPIRV_DEMO(TestSmokeVolume3D());
-
-    WAIT_FOR_KEYPRESS()
-
-    Print(L"Press key for SPIR-V Blinn-Phong Lighting & Vertex Normals Demo...\n");
-
-    RUN_SPIRV_DEMO(TestPhongLightingSimt());
-
-    WAIT_FOR_KEYPRESS()
-
-    Print(L"Press key for SPIR-V Blinn-Phong Torus Lighting Demo...\n");
-
-    RUN_SPIRV_DEMO(TestTorusPhongSimt());
-
-    WAIT_FOR_KEYPRESS()
-
-#undef RUN_SPIRV_DEMO
 
     DEBUG((EFI_D_INFO, "Test end\n"));
     return EFI_SUCCESS;

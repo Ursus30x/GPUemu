@@ -50,6 +50,18 @@ static void Tan(float x, float *out) {
     else *out = s / c;
 }
 
+static void Sqrt(float x, float *out) {
+    if (x <= 0.0f) {
+        *out = 0.0f;
+        return;
+    }
+    float guess = (x > 1.0f) ? x : 1.0f;
+    for (int i = 0; i < 14; i++) {
+        guess = 0.5f * (guess + x / guess);
+    }
+    *out = guess;
+}
+
 // --- Matrix Functions (Pointer Based) ---
 
 static void Mat4_Identity(Mat4 *res) {
@@ -93,10 +105,52 @@ static void Mat4_Translate(float x, float y, float z, Mat4 *res) {
     res->m[0][3] = x; res->m[1][3] = y; res->m[2][3] = z;
 }
 
-// static void Mat4_Scale(float sx, float sy, float sz, Mat4 *res) {
-//     Mat4_Identity(res);
-//     res->m[0][0] = sx; res->m[1][1] = sy; res->m[2][2] = sz;
-// }
+static inline void Mat4_Scale(float sx, float sy, float sz, Mat4 *res) {
+    Mat4_Identity(res);
+    res->m[0][0] = sx; res->m[1][1] = sy; res->m[2][2] = sz;
+}
+
+// Left-handed LookAt view matrix matching Mat4_Perspective (+Z forward in view space)
+static void Mat4_LookAt(
+    float eyeX, float eyeY, float eyeZ,
+    float targetX, float targetY, float targetZ,
+    float upX, float upY, float upZ,
+    Mat4 *res,
+    float *outRight,
+    float *outUp
+) {
+    float fx = targetX - eyeX;
+    float fy = targetY - eyeY;
+    float fz = targetZ - eyeZ;
+    float flen;
+    Sqrt(fx * fx + fy * fy + fz * fz, &flen);
+    if (flen < 1e-6f) flen = 1.0f;
+    fx /= flen; fy /= flen; fz /= flen;
+
+    float rx = upY * fz - upZ * fy;
+    float ry = upZ * fx - upX * fz;
+    float rz = upX * fy - upY * fx;
+    float rlen;
+    Sqrt(rx * rx + ry * ry + rz * rz, &rlen);
+    if (rlen < 1e-6f) rlen = 1.0f;
+    rx /= rlen; ry /= rlen; rz /= rlen;
+
+    float ux = fy * rz - fz * ry;
+    float uy = fz * rx - fx * rz;
+    float uz = fx * ry - fy * rx;
+
+    Mat4_Identity(res);
+    res->m[0][0] = rx; res->m[0][1] = ry; res->m[0][2] = rz; res->m[0][3] = -(rx * eyeX + ry * eyeY + rz * eyeZ);
+    res->m[1][0] = ux; res->m[1][1] = uy; res->m[1][2] = uz; res->m[1][3] = -(ux * eyeX + uy * eyeY + uz * eyeZ);
+    res->m[2][0] = fx; res->m[2][1] = fy; res->m[2][2] = fz; res->m[2][3] = -(fx * eyeX + fy * eyeY + fz * eyeZ);
+
+    if (outRight != NULL) {
+        outRight[0] = rx; outRight[1] = ry; outRight[2] = rz;
+    }
+    if (outUp != NULL) {
+        outUp[0] = ux; outUp[1] = uy; outUp[2] = uz;
+    }
+}
 
 static void Mat4_Perspective(float fov, float aspect, float nearPlane, float farPlane, Mat4 *res) {
     SetMem(res, sizeof(Mat4), 0);
