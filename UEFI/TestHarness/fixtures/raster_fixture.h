@@ -89,15 +89,18 @@ typedef struct _RASTER_FIXTURE {
     BOOLEAN  BlendEnable;
     GOP_3D_BLEND_FACTOR BlendSrc;
     GOP_3D_BLEND_FACTOR BlendDst;
+    GOP_3D_BLEND_OP     BlendOp;
     BOOLEAN  DepthWriteEnable;
     UINT32   ClearColor;
 
     VOID (*SetBlend)(struct _RASTER_FIXTURE *Fix, BOOLEAN Enable, GOP_3D_BLEND_FACTOR Src, GOP_3D_BLEND_FACTOR Dst);
+    VOID (*SetBlendOp)(struct _RASTER_FIXTURE *Fix, GOP_3D_BLEND_OP BlendOp);
     VOID (*SetDepthWrite)(struct _RASTER_FIXTURE *Fix, BOOLEAN Enable);
     VOID (*SetClearColor)(struct _RASTER_FIXTURE *Fix, UINT32 Color);
     VOID (*DrawQuad)(struct _RASTER_FIXTURE *Fix);
     VOID (*Draw)(struct _RASTER_FIXTURE *Fix, GOP_3D_TOPOLOGY Topology, UINT32 VertexCount);
     VOID (*DrawVertices)(struct _RASTER_FIXTURE *Fix, GOP_3D_TOPOLOGY Topology, CONST RASTER_VERTEX *Vertices, UINT32 VertexCount);
+    VOID (*DrawVerticesNoClear)(struct _RASTER_FIXTURE *Fix, GOP_3D_TOPOLOGY Topology, CONST RASTER_VERTEX *Vertices, UINT32 VertexCount);
     UINT32 (*ReadPixel)(struct _RASTER_FIXTURE *Fix, UINT32 X, UINT32 Y);
 } RASTER_FIXTURE;
 
@@ -106,6 +109,12 @@ STATIC inline VOID RasterFixtureSetBlend(RASTER_FIXTURE *Fix, BOOLEAN Enable, GO
         Fix->BlendEnable = Enable;
         Fix->BlendSrc = Src;
         Fix->BlendDst = Dst;
+    }
+}
+
+STATIC inline VOID RasterFixtureSetBlendOp(RASTER_FIXTURE *Fix, GOP_3D_BLEND_OP BlendOp) {
+    if (Fix != NULL) {
+        Fix->BlendOp = BlendOp;
     }
 }
 
@@ -131,6 +140,7 @@ STATIC inline VOID RasterFixtureDraw(RASTER_FIXTURE *Fix, GOP_3D_TOPOLOGY Topolo
 
     // Apply Blend & Depth states
     Gop3D->GpuCmdSetBlendState(Gop3D, Fix->BlendEnable, Fix->BlendSrc, Fix->BlendDst);
+    Gop3D->GpuCmdSetBlendOp(Gop3D, Fix->BlendOp);
     Gop3D->GpuCmdSetDepthWrite(Gop3D, Fix->DepthWriteEnable);
 
     // Bind Default Shaders & Buffers
@@ -158,11 +168,12 @@ STATIC inline VOID RasterFixtureDrawQuad(RASTER_FIXTURE *Fix) {
     RasterFixtureDraw(Fix, Gop3dTopologyTriangles, 6);
 }
 
-STATIC inline VOID RasterFixtureDrawVertices(
+STATIC inline VOID RasterFixtureDrawVerticesInternal(
     RASTER_FIXTURE      *Fix,
     GOP_3D_TOPOLOGY      Topology,
     CONST RASTER_VERTEX *Vertices,
-    UINT32               VertexCount
+    UINT32               VertexCount,
+    BOOLEAN              ClearFrame
     )
 {
     if (Fix == NULL || Fix->Gop3D == NULL || Vertices == NULL || VertexCount == 0) return;
@@ -178,9 +189,12 @@ STATIC inline VOID RasterFixtureDrawVertices(
         VertexCount * sizeof(RASTER_VERTEX),
         &TempVbo
     );
-    Gop3D->GpuCmdClearFrame(Gop3D, Fix->ClearColor);
+    if (ClearFrame) {
+        Gop3D->GpuCmdClearFrame(Gop3D, Fix->ClearColor);
+    }
 
     Gop3D->GpuCmdSetBlendState(Gop3D, Fix->BlendEnable, Fix->BlendSrc, Fix->BlendDst);
+    Gop3D->GpuCmdSetBlendOp(Gop3D, Fix->BlendOp);
     Gop3D->GpuCmdSetDepthWrite(Gop3D, Fix->DepthWriteEnable);
 
     Gop3D->GpuCmdBindVertShader(Gop3D, Fix->hVS, sizeof(gDefaultRasterVsCode));
@@ -206,6 +220,26 @@ STATIC inline VOID RasterFixtureDrawVertices(
     }
 }
 
+STATIC inline VOID RasterFixtureDrawVertices(
+    RASTER_FIXTURE      *Fix,
+    GOP_3D_TOPOLOGY      Topology,
+    CONST RASTER_VERTEX *Vertices,
+    UINT32               VertexCount
+    )
+{
+    RasterFixtureDrawVerticesInternal(Fix, Topology, Vertices, VertexCount, TRUE);
+}
+
+STATIC inline VOID RasterFixtureDrawVerticesNoClear(
+    RASTER_FIXTURE      *Fix,
+    GOP_3D_TOPOLOGY      Topology,
+    CONST RASTER_VERTEX *Vertices,
+    UINT32               VertexCount
+    )
+{
+    RasterFixtureDrawVerticesInternal(Fix, Topology, Vertices, VertexCount, FALSE);
+}
+
 STATIC inline UINT32 RasterFixtureReadPixel(RASTER_FIXTURE *Fix, UINT32 X, UINT32 Y) {
     if (Fix == NULL) return 0;
     return HarnessReadFramebufferPixel(Fix->Gop3D, &Fix->OffscreenFb, X, Y);
@@ -221,14 +255,17 @@ STATIC inline BOOLEAN HarnessInitRasterFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT RA
     Fix->BlendEnable = FALSE;
     Fix->BlendSrc = Gop3dBlendFactorOne;
     Fix->BlendDst = Gop3dBlendFactorZero;
+    Fix->BlendOp = Gop3dBlendOpAdd;
 
     // Attach function pointers
     Fix->SetBlend = RasterFixtureSetBlend;
+    Fix->SetBlendOp = RasterFixtureSetBlendOp;
     Fix->SetDepthWrite = RasterFixtureSetDepthWrite;
     Fix->SetClearColor = RasterFixtureSetClearColor;
     Fix->DrawQuad = RasterFixtureDrawQuad;
     Fix->Draw = RasterFixtureDraw;
     Fix->DrawVertices = RasterFixtureDrawVertices;
+    Fix->DrawVerticesNoClear = RasterFixtureDrawVerticesNoClear;
     Fix->ReadPixel = RasterFixtureReadPixel;
 
     // Switch GPU to 3D mode and bind offscreen render target

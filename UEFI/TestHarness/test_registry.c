@@ -68,6 +68,26 @@ CONST GPU_TEST_NODE gTestRegistry[] = {
         Test_Raster_BlendAlpha
     },
     {
+        "test-raster.blend.alpha_partial",
+        "Verifies partial alpha blending (50% red over blue)",
+        Test_Raster_BlendAlphaPartial
+    },
+    {
+        "test-raster.blend.ops",
+        "Verifies ADD, SUBTRACT, REVERSE_SUBTRACT, MIN, and MAX blend equations",
+        Test_Raster_BlendOps
+    },
+    {
+        "test-raster.depth.test_less",
+        "Verifies nearer geometry wins depth test regardless of draw order",
+        Test_Raster_DepthTestLess
+    },
+    {
+        "test-raster.depth.write_disable",
+        "Verifies disabling depth writes allows subsequent farther draw to pass",
+        Test_Raster_DepthWriteDisable
+    },
+    {
         "test-raster.edge.fully_offscreen",
         "Rejects triangle completely outside viewport without modifying framebuffer",
         Test_Raster_EdgeFullyOffscreen
