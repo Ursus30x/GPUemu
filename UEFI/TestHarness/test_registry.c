@@ -68,6 +68,31 @@ CONST GPU_TEST_NODE gTestRegistry[] = {
         Test_Raster_BlendAlpha
     },
     {
+        "test-raster.edge.fully_offscreen",
+        "Rejects triangle completely outside viewport without modifying framebuffer",
+        Test_Raster_EdgeFullyOffscreen
+    },
+    {
+        "test-raster.edge.partial_offscreen",
+        "Rasterizes triangle partially extending past right and bottom viewport bounds",
+        Test_Raster_EdgePartialOffscreen
+    },
+    {
+        "test-raster.edge.viewport_clamp",
+        "Clamps oversized triangle extending past all viewport edges and band seams",
+        Test_Raster_EdgeViewportClamp
+    },
+    {
+        "test-raster.edge.winding_orders",
+        "Rasterizes both CCW and CW triangles cleanly",
+        Test_Raster_EdgeWindingOrders
+    },
+    {
+        "test-raster.fill_rules.shared_edge",
+        "Verifies gap-free coverage along shared diagonal edge between adjacent triangles",
+        Test_Raster_FillRulesSharedEdge
+    },
+    {
         "test-raster.primitive.degenerate_triangles",
         "Rejects zero-area collinear and collapsed triangles without drawing",
         Test_Raster_DegenerateTriangles
