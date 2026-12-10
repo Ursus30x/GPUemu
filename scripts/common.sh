@@ -19,6 +19,7 @@ TOOLS_DIR="$REPO_ROOT/tools"
 # Shared marker files for tracking the active build configuration
 MARKER_FILE="$REPO_ROOT/.last_build_type"
 QEMU_DEFINES_MARKER_FILE="$REPO_ROOT/.last_qemu_defines"
+QEMU_MARCH_MARKER_FILE="$REPO_ROOT/.last_qemu_march"
 UEFI_DEFINES_MARKER_FILE="$REPO_ROOT/.last_uefi_defines"
 
 # Terminal formatting

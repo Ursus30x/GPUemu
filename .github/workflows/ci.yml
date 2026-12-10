@@ -59,7 +59,7 @@ jobs:
         run: ./scripts/apply_patches.sh
 
       - name: Build All
-        run: ./scripts/build_all.sh RELEASE
+        run: ./scripts/build_all.sh RELEASE --march=x86-64-v3
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
