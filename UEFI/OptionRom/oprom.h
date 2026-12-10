@@ -5,6 +5,7 @@
 #include "gpu_isa.h"
 #include "vram.h"
 #include "gpu_hw.h"
+#include "debug_uefi.h"
 #include <Uefi.h>
 #include <Protocol/PciIo.h>
 #include <Protocol/Gop3D.h>
@@ -22,6 +23,9 @@ typedef struct {
 
   UINT32                          MainFrameBufferWidth;
   UINT32                          MainFrameBufferHeight;
+  GOP_3D_PIXEL_FORMAT             MainFrameBufferFormat;
+  VRAMADDR                        MainFrameBufferAddr;
+  VRAMADDR                        CurrentFrameBufferAddr;
 
   FRAME_BUFFER_CONFIGURE          *FrameBufferBltConfigure;
   UINTN                           FrameBufferBltConfigureSize;
@@ -32,6 +36,8 @@ typedef struct {
   EFI_GRAPHICS_OUTPUT_MODE_INFORMATION Info;
 
   GOP_3D_PROTOCOL           Gop3dProtocol;
+  GPU_DMA_FENCE             DmaFence;
+  SetVertexAttribConfigPayload VertexAttribs;
 } GPU_CONTEXT;
 
 // Macro for accessing from GOP protocol
