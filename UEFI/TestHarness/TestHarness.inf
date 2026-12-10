@@ -15,6 +15,7 @@
   cases/mesh/test_pipeline.c
   cases/mesh/test_sync.c
   cases/raster/test_blend.c
+  cases/raster/test_topologies.c
   cases/raster/test_triangles.c
   cases/sampler/test_sampler_2d.c
 [Packages]

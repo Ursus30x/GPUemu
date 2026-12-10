@@ -21,6 +21,13 @@ TEST_STATUS Test_Mesh_TopologyLines(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Mesh_TopologyPoints(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Mesh_PerPrimitiveVarying(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Raster_BlendAlpha(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_DegenerateTriangles(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_LineStrip(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_Lines(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_Points(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_Quads(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_TriangleFan(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Raster_TriangleStrip(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Raster_Triangles(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Sampler_2DNearest(IN GOP_3D_PROTOCOL *Gop3D);
 

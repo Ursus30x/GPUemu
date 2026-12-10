@@ -97,6 +97,7 @@ typedef struct _RASTER_FIXTURE {
     VOID (*SetClearColor)(struct _RASTER_FIXTURE *Fix, UINT32 Color);
     VOID (*DrawQuad)(struct _RASTER_FIXTURE *Fix);
     VOID (*Draw)(struct _RASTER_FIXTURE *Fix, GOP_3D_TOPOLOGY Topology, UINT32 VertexCount);
+    VOID (*DrawVertices)(struct _RASTER_FIXTURE *Fix, GOP_3D_TOPOLOGY Topology, CONST RASTER_VERTEX *Vertices, UINT32 VertexCount);
     UINT32 (*ReadPixel)(struct _RASTER_FIXTURE *Fix, UINT32 X, UINT32 Y);
 } RASTER_FIXTURE;
 
@@ -157,6 +158,54 @@ STATIC inline VOID RasterFixtureDrawQuad(RASTER_FIXTURE *Fix) {
     RasterFixtureDraw(Fix, Gop3dTopologyTriangles, 6);
 }
 
+STATIC inline VOID RasterFixtureDrawVertices(
+    RASTER_FIXTURE      *Fix,
+    GOP_3D_TOPOLOGY      Topology,
+    CONST RASTER_VERTEX *Vertices,
+    UINT32               VertexCount
+    )
+{
+    if (Fix == NULL || Fix->Gop3D == NULL || Vertices == NULL || VertexCount == 0) return;
+
+    GOP_3D_PROTOCOL *Gop3D = Fix->Gop3D;
+    VRAMADDR TempVbo = GPU_NULL_ADDR;
+
+    Gop3D->GpuCmdBegin(Gop3D);
+    Gop3D->GpuCmdTransferBuffer(
+        Gop3D,
+        Gop3dBufferTypeVertex,
+        (VOID*)Vertices,
+        VertexCount * sizeof(RASTER_VERTEX),
+        &TempVbo
+    );
+    Gop3D->GpuCmdClearFrame(Gop3D, Fix->ClearColor);
+
+    Gop3D->GpuCmdSetBlendState(Gop3D, Fix->BlendEnable, Fix->BlendSrc, Fix->BlendDst);
+    Gop3D->GpuCmdSetDepthWrite(Gop3D, Fix->DepthWriteEnable);
+
+    Gop3D->GpuCmdBindVertShader(Gop3D, Fix->hVS, sizeof(gDefaultRasterVsCode));
+    Gop3D->GpuCmdBindFragShader(Gop3D, Fix->hFS, sizeof(gDefaultRasterFsCode));
+    Gop3D->GpuCmdBindVBO(Gop3D, TempVbo, VertexCount);
+    Gop3D->GpuCmdBindIBO(Gop3D, 0, 0);
+    Gop3D->GpuCmdBindUBO(Gop3D, Fix->hUBO, sizeof(RASTER_SIMT_MAT4_UBO));
+
+    Gop3D->GpuCmdVertexAttribPointer(Gop3D, 0, 3, Gop3dAttribFloat, FALSE, sizeof(RASTER_VERTEX), 0);
+    Gop3D->GpuCmdEnableVertexAttribArray(Gop3D, 0);
+    Gop3D->GpuCmdVertexAttribPointer(Gop3D, 2, 4, Gop3dAttribUbyteNorm, TRUE, sizeof(RASTER_VERTEX), 12);
+    Gop3D->GpuCmdEnableVertexAttribArray(Gop3D, 2);
+    Gop3D->GpuCmdDisableVertexAttribArray(Gop3D, 1);
+    Gop3D->GpuCmdDisableVertexAttribArray(Gop3D, 3);
+
+    Gop3D->GpuCmdDraw(Gop3D, Topology, VertexCount);
+    Gop3D->GpuCmdEnd(Gop3D);
+    Gop3D->GpuPresent(Gop3D);
+    Gop3D->GpuCmdSync(Gop3D);
+
+    if (TempVbo != GPU_NULL_ADDR) {
+        Gop3D->GpuFreeBuffer(Gop3D, &TempVbo);
+    }
+}
+
 STATIC inline UINT32 RasterFixtureReadPixel(RASTER_FIXTURE *Fix, UINT32 X, UINT32 Y) {
     if (Fix == NULL) return 0;
     return HarnessReadFramebufferPixel(Fix->Gop3D, &Fix->OffscreenFb, X, Y);
@@ -179,6 +228,7 @@ STATIC inline BOOLEAN HarnessInitRasterFixture(IN GOP_3D_PROTOCOL *Gop3D, OUT RA
     Fix->SetClearColor = RasterFixtureSetClearColor;
     Fix->DrawQuad = RasterFixtureDrawQuad;
     Fix->Draw = RasterFixtureDraw;
+    Fix->DrawVertices = RasterFixtureDrawVertices;
     Fix->ReadPixel = RasterFixtureReadPixel;
 
     // Switch GPU to 3D mode and bind offscreen render target

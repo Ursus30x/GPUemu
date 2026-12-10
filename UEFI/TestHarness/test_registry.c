@@ -68,6 +68,41 @@ CONST GPU_TEST_NODE gTestRegistry[] = {
         Test_Raster_BlendAlpha
     },
     {
+        "test-raster.primitive.degenerate_triangles",
+        "Rejects zero-area collinear and collapsed triangles without drawing",
+        Test_Raster_DegenerateTriangles
+    },
+    {
+        "test-raster.primitive.line_strip",
+        "Rasterizes connected L-shaped line strip without closing edge",
+        Test_Raster_LineStrip
+    },
+    {
+        "test-raster.primitive.lines",
+        "Rasterizes independent line segments",
+        Test_Raster_Lines
+    },
+    {
+        "test-raster.primitive.points",
+        "Rasterizes individual points at exact pixel centers",
+        Test_Raster_Points
+    },
+    {
+        "test-raster.primitive.quads",
+        "Rasterizes quad topology split into two triangles",
+        Test_Raster_Quads
+    },
+    {
+        "test-raster.primitive.triangle_fan",
+        "Rasterizes closed quad sectors using triangle fan topology",
+        Test_Raster_TriangleFan
+    },
+    {
+        "test-raster.primitive.triangle_strip",
+        "Rasterizes connected quad using triangle strip topology",
+        Test_Raster_TriangleStrip
+    },
+    {
         "test-raster.primitive.triangles",
         "Rasterizes basic solid triangle",
         Test_Raster_Triangles
