@@ -34,10 +34,11 @@ Here are the instructions:
     -   Initializes submodules, downloads SPIR-V/GLSL grammar files if needed, runs standalone JIT checks, builds EDK2 BaseTools, applies patches, and creates symlinks to the submodules.
     -   Pass `--force` (or `-f`) to restore submodules to a clean state before applying patches.
 
--   Run `./scripts/build_all.sh [DEBUG|RELEASE] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]...`
+-   Run `./scripts/build_all.sh [DEBUG|RELEASE] [--march ARCH] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]...`
     -   Builds QEMU, EDK2 (Option ROM + UEFI apps), and the custom shader compiler.
     -   You can also build components individually via `./scripts/build_qemu.sh`, `./scripts/build_edk2.sh`, and `./scripts/build_compiler.sh`.
     -   The default build type is `DEBUG`; omitting `[DEBUG|RELEASE]` reuses the last build type saved in `.last_build_type`. Passing `RELEASE` enables optimized QEMU builds (`jemalloc`, LTO, `-O3 -march=native`).
+    -   `--march ARCH` (QEMU `RELEASE` builds, tracked via `.last_qemu_march`): overrides the target CPU architecture (defaults to `native`). Non-`native` targets (e.g. `--march=x86-64-v3`) compile with `-mtune=generic` for portable binaries across different host CPUs.
     -   **Component compiler defines** (tracked via `.last_qemu_defines` / `.last_uefi_defines`, automatically reconfiguring QEMU or cleaning EDK2 GPUemu modules when changed):
         -   `--gpu-define NAME[=VALUE]` (passed to QEMU): e.g. `GPU_DEBUG` or `ASSERTS_ENABLED`.
         -   `--uefi-define NAME[=VALUE]` (passed to EDK2): e.g. `MEM_DEBUG` or `ASSERTS_ENABLED`.

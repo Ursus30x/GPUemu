@@ -26,23 +26,23 @@ COLOR_CYAN = "\033[36m"
 
 
 def log_step(msg: str) -> None:
-    print(f"{COLOR_BOLD}{COLOR_BLUE}==>{COLOR_RESET} {COLOR_BOLD}{msg}{COLOR_RESET}")
+    print(f"{COLOR_BOLD}{COLOR_BLUE}==>{COLOR_RESET} {COLOR_BOLD}{msg}{COLOR_RESET}", flush=True)
 
 
 def log_info(msg: str) -> None:
-    print(f"{COLOR_CYAN}[INFO]{COLOR_RESET} {msg}")
+    print(f"{COLOR_CYAN}[INFO]{COLOR_RESET} {msg}", flush=True)
 
 
 def log_warn(msg: str) -> None:
-    print(f"{COLOR_YELLOW}[WARNING]{COLOR_RESET} {msg}")
+    print(f"{COLOR_YELLOW}[WARNING]{COLOR_RESET} {msg}", flush=True)
 
 
 def log_error(msg: str) -> None:
-    print(f"{COLOR_RED}[ERROR]{COLOR_RESET} {msg}", file=sys.stderr)
+    print(f"{COLOR_RED}[ERROR]{COLOR_RESET} {msg}", file=sys.stderr, flush=True)
 
 
 def log_success(msg: str) -> None:
-    print(f"{COLOR_GREEN}[SUCCESS]{COLOR_RESET} {msg}")
+    print(f"{COLOR_GREEN}[SUCCESS]{COLOR_RESET} {msg}", flush=True)
 
 
 def find_ovmf_firmware() -> Path | None:

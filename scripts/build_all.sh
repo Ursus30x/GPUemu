@@ -22,6 +22,18 @@ while [ $# -gt 0 ]; do
             QEMU_ARGS+=("$1")
             shift
             ;;
+        --march)
+            if [ $# -lt 2 ]; then
+                log_error "--march requires an argument (e.g. native, x86-64-v3)"
+                exit 1
+            fi
+            QEMU_ARGS+=("--march" "$2")
+            shift 2
+            ;;
+        --march=*)
+            QEMU_ARGS+=("$1")
+            shift
+            ;;
         --uefi-define)
             if [ $# -lt 2 ]; then
                 log_error "--uefi-define requires an argument (NAME or NAME=VALUE)"
@@ -35,7 +47,7 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         -h|--help)
-            echo "Usage: $0 [DEBUG|RELEASE] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]..."
+            echo "Usage: $0 [DEBUG|RELEASE] [--march ARCH] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]..."
             exit 0
             ;;
         DEBUG|debug|RELEASE|release)
@@ -44,7 +56,7 @@ while [ $# -gt 0 ]; do
             ;;
         *)
             log_error "Unknown argument: $1"
-            echo "Usage: $0 [DEBUG|RELEASE] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]..." >&2
+            echo "Usage: $0 [DEBUG|RELEASE] [--march ARCH] [--gpu-define NAME[=VALUE]]... [--uefi-define NAME[=VALUE]]..." >&2
             exit 1
             ;;
     esac
