@@ -68,6 +68,86 @@ CONST GPU_TEST_NODE gTestRegistry[] = {
         Test_Raster_BlendAlpha
     },
     {
+        "test-raster.blend.alpha_partial",
+        "Verifies partial alpha blending (50% red over blue)",
+        Test_Raster_BlendAlphaPartial
+    },
+    {
+        "test-raster.blend.ops",
+        "Verifies ADD, SUBTRACT, REVERSE_SUBTRACT, MIN, and MAX blend equations",
+        Test_Raster_BlendOps
+    },
+    {
+        "test-raster.depth.test_less",
+        "Verifies nearer geometry wins depth test regardless of draw order",
+        Test_Raster_DepthTestLess
+    },
+    {
+        "test-raster.depth.write_disable",
+        "Verifies disabling depth writes allows subsequent farther draw to pass",
+        Test_Raster_DepthWriteDisable
+    },
+    {
+        "test-raster.edge.fully_offscreen",
+        "Rejects triangle completely outside viewport without modifying framebuffer",
+        Test_Raster_EdgeFullyOffscreen
+    },
+    {
+        "test-raster.edge.partial_offscreen",
+        "Rasterizes triangle partially extending past right and bottom viewport bounds",
+        Test_Raster_EdgePartialOffscreen
+    },
+    {
+        "test-raster.edge.viewport_clamp",
+        "Clamps oversized triangle extending past all viewport edges and band seams",
+        Test_Raster_EdgeViewportClamp
+    },
+    {
+        "test-raster.edge.winding_orders",
+        "Rasterizes both CCW and CW triangles cleanly",
+        Test_Raster_EdgeWindingOrders
+    },
+    {
+        "test-raster.fill_rules.shared_edge",
+        "Verifies gap-free coverage along shared diagonal edge between adjacent triangles",
+        Test_Raster_FillRulesSharedEdge
+    },
+    {
+        "test-raster.primitive.degenerate_triangles",
+        "Rejects zero-area collinear and collapsed triangles without drawing",
+        Test_Raster_DegenerateTriangles
+    },
+    {
+        "test-raster.primitive.line_strip",
+        "Rasterizes connected L-shaped line strip without closing edge",
+        Test_Raster_LineStrip
+    },
+    {
+        "test-raster.primitive.lines",
+        "Rasterizes independent line segments",
+        Test_Raster_Lines
+    },
+    {
+        "test-raster.primitive.points",
+        "Rasterizes individual points at exact pixel centers",
+        Test_Raster_Points
+    },
+    {
+        "test-raster.primitive.quads",
+        "Rasterizes quad topology split into two triangles",
+        Test_Raster_Quads
+    },
+    {
+        "test-raster.primitive.triangle_fan",
+        "Rasterizes closed quad sectors using triangle fan topology",
+        Test_Raster_TriangleFan
+    },
+    {
+        "test-raster.primitive.triangle_strip",
+        "Rasterizes connected quad using triangle strip topology",
+        Test_Raster_TriangleStrip
+    },
+    {
         "test-raster.primitive.triangles",
         "Rasterizes basic solid triangle",
         Test_Raster_Triangles
