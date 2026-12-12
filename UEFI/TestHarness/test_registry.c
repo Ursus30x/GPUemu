@@ -153,9 +153,69 @@ CONST GPU_TEST_NODE gTestRegistry[] = {
         Test_Raster_Triangles
     },
     {
+        "test-sampler.2d.channels",
+        "2D texture sampling across 1-, 2-, 3-, and 4-channel formats",
+        Test_Sampler_2DChannels
+    },
+    {
+        "test-sampler.2d.linear",
+        "2D texture sampling with bilinear filtering",
+        Test_Sampler_2DLinear
+    },
+    {
+        "test-sampler.2d.mipmap",
+        "2D mipmap LOD selection under magnification and minification",
+        Test_Sampler_2DMipmap
+    },
+    {
         "test-sampler.2d.nearest",
         "2D texture sampling with nearest neighbor filtering",
         Test_Sampler_2DNearest
+    },
+    {
+        "test-sampler.2d.wrap_clamp",
+        "2D texture sampling with clamp-to-edge wrap mode across [-1, 3]",
+        Test_Sampler_2DWrapClamp
+    },
+    {
+        "test-sampler.2d.wrap_mirror",
+        "2D texture sampling with mirrored repeat wrap mode across [-1, 3]",
+        Test_Sampler_2DWrapMirror
+    },
+    {
+        "test-sampler.2d.wrap_repeat",
+        "2D texture sampling with repeat wrap mode across [-1, 3]",
+        Test_Sampler_2DWrapRepeat
+    },
+    {
+        "test-sampler.3d.linear",
+        "3D volume sampling with trilinear filtering across U, V, and W",
+        Test_Sampler_3DLinear
+    },
+    {
+        "test-sampler.3d.nearest",
+        "3D volume sampling with nearest neighbor filtering across all 8 voxels",
+        Test_Sampler_3DNearest
+    },
+    {
+        "test-sampler.3d.volume_gradient",
+        "16x16x16 3D RGB gradient volume sampling (inspired by SamplerTest)",
+        Test_Sampler_3DVolumeGradient
+    },
+    {
+        "test-sampler.3d.wrap_clamp",
+        "3D volume sampling with clamp-to-edge wrap mode across U, V, and W",
+        Test_Sampler_3DWrapClamp
+    },
+    {
+        "test-sampler.3d.wrap_mirror",
+        "3D volume sampling with mirrored repeat wrap mode across U, V, and W",
+        Test_Sampler_3DWrapMirror
+    },
+    {
+        "test-sampler.3d.wrap_repeat",
+        "3D volume sampling with repeat wrap mode across U, V, and W",
+        Test_Sampler_3DWrapRepeat
     },
 };
 

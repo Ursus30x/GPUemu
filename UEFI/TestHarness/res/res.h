@@ -6,5 +6,9 @@
 #include "shaders/compute_default_cs.h"
 #include "shaders/meshlet_cull_ts.h"
 #include "shaders/meshlet_gen_ms.h"
+#include "shaders/sampler_2d_vs.h"
+#include "shaders/sampler_2d_fs.h"
+#include "shaders/sampler_3d_vs.h"
+#include "shaders/sampler_3d_fs.h"
 
 #endif // __RES_H__
