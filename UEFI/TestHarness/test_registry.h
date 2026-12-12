@@ -38,7 +38,19 @@ TEST_STATUS Test_Raster_Quads(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Raster_TriangleFan(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Raster_TriangleStrip(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Raster_Triangles(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_2DChannels(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_2DLinear(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_2DMipmap(IN GOP_3D_PROTOCOL *Gop3D);
 TEST_STATUS Test_Sampler_2DNearest(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_2DWrapClamp(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_2DWrapMirror(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_2DWrapRepeat(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_3DLinear(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_3DNearest(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_3DVolumeGradient(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_3DWrapClamp(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_3DWrapMirror(IN GOP_3D_PROTOCOL *Gop3D);
+TEST_STATUS Test_Sampler_3DWrapRepeat(IN GOP_3D_PROTOCOL *Gop3D);
 
 // Test registry export
 extern CONST GPU_TEST_NODE gTestRegistry[];

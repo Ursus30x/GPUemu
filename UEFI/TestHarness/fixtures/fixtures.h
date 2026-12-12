@@ -5,6 +5,7 @@
 #include "raster_fixture.h"
 #include "compute_fixture.h"
 #include "mesh_fixture.h"
+#include "sampler_fixture.h"
 
 // ============================================================================
 // Fixture Test Declaration Macros
@@ -54,5 +55,20 @@
         return Status; \
     } \
     STATIC TEST_STATUS FuncName##_Body(MESH_FIXTURE *Fix)
+
+// Sampler Fixture Test: Injects SAMPLER_FIXTURE *Fix and guarantees VRAM cleanup
+#define GPU_SAMPLER_TEST(FuncName, PathStr, DescStr) \
+    STATIC TEST_STATUS FuncName##_Body(SAMPLER_FIXTURE *Fix); \
+    TEST_STATUS FuncName(IN GOP_3D_PROTOCOL *Gop3D) { \
+        SAMPLER_FIXTURE Fix; \
+        TEST_STATUS Status; \
+        if (!HarnessInitSamplerFixture(Gop3D, &Fix)) { \
+            return GPU_TEST_FAIL("Failed to initialize SAMPLER_FIXTURE"); \
+        } \
+        Status = FuncName##_Body(&Fix); \
+        HarnessDestroySamplerFixture(&Fix); \
+        return Status; \
+    } \
+    STATIC TEST_STATUS FuncName##_Body(SAMPLER_FIXTURE *Fix)
 
 #endif // __FIXTURES_H__

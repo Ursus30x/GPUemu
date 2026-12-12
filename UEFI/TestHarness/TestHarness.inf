@@ -20,6 +20,7 @@
   cases/raster/test_topologies.c
   cases/raster/test_triangles.c
   cases/sampler/test_sampler_2d.c
+  cases/sampler/test_sampler_3d.c
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
