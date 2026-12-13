@@ -1,43 +1,122 @@
 #!/bin/bash
-set -e # Exit immediately if a command exits with a non-zero status
+# scripts/build_qemu.sh - Build the QEMU emulator with the GPU device
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-CWD="$(cd "$SCRIPT_DIR/.." && pwd)"
+set -e
+source "$(dirname "$0")/common.sh"
 
-if [ -z "$1" ]; then
-    BUILD_TYPE="DEBUG"
-else
-    BUILD_TYPE="$1"
+BUILD_TYPE_ARG=""
+GPU_DEFINES=()
+MARCH="native"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --gpu-define)
+            if [ $# -lt 2 ]; then
+                log_error "--gpu-define requires an argument (NAME or NAME=VALUE)"
+                exit 1
+            fi
+            GPU_DEFINES+=("$(format_define_flag "$2")")
+            shift 2
+            ;;
+        --gpu-define=*)
+            GPU_DEFINES+=("$(format_define_flag "${1#--gpu-define=}")")
+            shift
+            ;;
+        --march)
+            if [ $# -lt 2 ]; then
+                log_error "--march requires an argument (e.g. native, x86-64-v3)"
+                exit 1
+            fi
+            MARCH="$2"
+            shift 2
+            ;;
+        --march=*)
+            MARCH="${1#--march=}"
+            shift
+            ;;
+        -h|--help)
+            echo "Usage: $0 [DEBUG|RELEASE] [--march ARCH] [--gpu-define NAME[=VALUE]]..."
+            exit 0
+            ;;
+        DEBUG|debug|RELEASE|release)
+            BUILD_TYPE_ARG="$1"
+            shift
+            ;;
+        *)
+            log_error "Unknown argument: $1"
+            echo "Usage: $0 [DEBUG|RELEASE] [--march ARCH] [--gpu-define NAME[=VALUE]]..." >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [[ ! "$MARCH" =~ ^[A-Za-z0-9._-]+$ ]]; then
+    log_error "Invalid --march value: '$MARCH'"
+    exit 1
 fi
 
-# Fix: Use absolute path for marker file so it is shared correctly
-MARKER_FILE="$CWD/.last_build_type"
+BUILD_TYPE="$(parse_build_type "$BUILD_TYPE_ARG")"
+LAST_TYPE="$(get_last_build_type)"
+GPU_CFLAGS="${GPU_DEFINES[*]}"
+LAST_QEMU_DEFINES="$(get_last_defines "$QEMU_DEFINES_MARKER_FILE")"
+LAST_QEMU_MARCH="$(get_last_defines "$QEMU_MARCH_MARKER_FILE")"
+LAST_QEMU_MARCH="${LAST_QEMU_MARCH:-native}"
 
-if [ -f "$MARKER_FILE" ]; then
-    LAST_TYPE=$(cat "$MARKER_FILE")
-else
-    LAST_TYPE=""
+cd "$QEMU_DIR"
+
+# Check if QEMU configuration is missing or needs updating
+NEED_CONFIGURE=0
+if [ ! -f "$QEMU_DIR/build/build.ninja" ] && [ ! -f "$QEMU_DIR/build/config-host.mak" ]; then
+    log_warn "QEMU build files not found. Configuration required."
+    NEED_CONFIGURE=1
+elif [ "$BUILD_TYPE" != "$LAST_TYPE" ]; then
+    log_step "QEMU configuration changed ($LAST_TYPE -> $BUILD_TYPE). Reconfiguring..."
+    NEED_CONFIGURE=1
+elif [ "$GPU_CFLAGS" != "$LAST_QEMU_DEFINES" ]; then
+    log_step "QEMU GPU defines changed ('$LAST_QEMU_DEFINES' -> '$GPU_CFLAGS'). Reconfiguring..."
+    NEED_CONFIGURE=1
+elif [ "$BUILD_TYPE" == "RELEASE" ] && [ "$MARCH" != "$LAST_QEMU_MARCH" ]; then
+    log_step "QEMU target arch changed ('$LAST_QEMU_MARCH' -> '$MARCH'). Reconfiguring..."
+    NEED_CONFIGURE=1
 fi
 
-cd "$CWD/qemu"
+if [ "$NEED_CONFIGURE" -eq 1 ]; then
+    COMMON_FLAGS="--target-list=x86_64-softmmu --disable-werror --enable-gtk --disable-docs --disable-tools \
+--disable-vnc --disable-spice --disable-slirp --disable-xen --disable-curl --audio-drv-list=\"\""
 
-if [ "$BUILD_TYPE" != "$LAST_TYPE" ]; then
-    echo "Configuration changed ($LAST_TYPE -> $BUILD_TYPE). Running ./configure..."
-
-    # Define flags based on type
+    EXTRA_CFLAGS=""
     if [ "$BUILD_TYPE" == "RELEASE" ]; then
-        CONFIG_FLAGS="--extra-cflags='-Wno-error=redundant-decls -O3 -march=native -fno-plt' --enable-lto --enable-gtk"
+        if [ "$MARCH" == "native" ]; then
+            MTUNE="native"
+        else
+            MTUNE="generic"
+        fi
+        EXTRA_CFLAGS="-O3 -march=$MARCH -mtune=$MTUNE -fno-plt -fno-math-errno -fno-trapping-math -fipa-pta -fdevirtualize-at-ltrans"
+        CONFIG_FLAGS="$COMMON_FLAGS --disable-debug-info --enable-malloc=jemalloc --enable-lto --extra-ldflags='-flto=auto'"
     else
-        CONFIG_FLAGS="--enable-debug --extra-cflags='-Wno-error=redundant-decls' --enable-gtk"
+        CONFIG_FLAGS="$COMMON_FLAGS --enable-debug"
     fi
 
-    # Run configure
-    eval ./configure --target-list="x86_64-softmmu" $CONFIG_FLAGS
-    
-    # Fix: Update the marker file ONLY after we have detected the change and configured
-    echo "$BUILD_TYPE" > "$MARKER_FILE"
+    if [ -n "$GPU_CFLAGS" ]; then
+        EXTRA_CFLAGS="${EXTRA_CFLAGS:+$EXTRA_CFLAGS }$GPU_CFLAGS"
+    fi
+
+    if [ -n "$EXTRA_CFLAGS" ]; then
+        CONFIG_FLAGS="$CONFIG_FLAGS --extra-cflags='$EXTRA_CFLAGS'"
+    fi
+
+    eval ./configure $CONFIG_FLAGS
+    set_build_type "$BUILD_TYPE"
+    set_last_defines "$QEMU_DEFINES_MARKER_FILE" "$GPU_CFLAGS"
+    set_last_defines "$QEMU_MARCH_MARKER_FILE" "$MARCH"
 else
-    echo "Configuration ($BUILD_TYPE) is up to date. Skipping ./configure."
+    log_info "QEMU configuration ($BUILD_TYPE) is up to date."
 fi
 
-make -j"$(nproc)"
+log_step "Building QEMU [$BUILD_TYPE] using $(nproc) parallel jobs..."
+make -j"$(nproc)" qemu-system-x86_64
+
+set_build_type "$BUILD_TYPE"
+set_last_defines "$QEMU_DEFINES_MARKER_FILE" "$GPU_CFLAGS"
+set_last_defines "$QEMU_MARCH_MARKER_FILE" "$MARCH"
+log_success "QEMU built successfully [$BUILD_TYPE]"
