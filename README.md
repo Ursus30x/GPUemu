@@ -62,7 +62,7 @@ You can run applications interactively inside the shell, or pass them as argumen
   ./scripts/run.sh SpirvApp
   ```
 
-  <img width="640" height="480" alt="gpu-test" src="https://github.com/user-attachments/assets/7f997a02-8cee-4be2-8ce5-7e9d8b3ab094" />
+  <img width="640" height="480" alt="gpu-test" src="GPUemu.gif" />
 
 - **Test Harness (`TestHarness`)**:
   Runs automated verification tests for rasterization (blending, primitives, depth) and compute shaders (SSBOs, parallel dispatch):
