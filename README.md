@@ -1,8 +1,8 @@
 # GPUemu
 
-![Icon](GPUemuIcon.png)
+![Icon](.github/assets/GPUemuIcon.png)
 
-### What is this project?
+## About
 
 This started as a university project for the System Firmware (*Oprogramowanie Systemowe*) course, intended to emulate a simple PCI device in UEFI using QEMU. The scope eventually expanded to a full GPU emulation, covering everything from PCI communication to shader assembly code, VRAM management, and a graphics API. It is mainly used as a learning tool to understand how GPUs work from the ground up.
 
@@ -12,89 +12,95 @@ This project could be extended in many ways, and the final product is not yet fu
 
 ## Building
 
-Since most of this project relies on modifying QEMU and EDK2 projects, we decided to avoid creating two different forks. Instead, we write our code as patches for both QEMU and EDK2 sources.
+### 1. Install Dependencies
 
-Here are the instructions:
--   Download needed packages:
-    -   For Debian / Ubuntu based distros:
-    ```sh
-    sudo apt-get update && sudo apt-get install -y \
-      build-essential git python3 python3-pip python3-venv nasm iasl \
-      uuid-dev libglib2.0-dev libpixman-1-dev libgtk-3-dev ninja-build \
-      flex bison llvm-dev libjemalloc-dev glslc pkg-config wget ovmf
-    ```
-    -   For Arch based distros:
-    ```sh
-    pacman -Syu base-devel git wget python python-pip python-setuptools \
-      python-wheel ninja meson glib2 glib2-devel pixman gtk3 nasm acpica \
-      llvm shaderc jemalloc flex bison util-linux-libs edk2-ovmf
-    ```
+**Debian / Ubuntu:**
+```sh
+sudo apt-get update && sudo apt-get install -y \
+  build-essential git python3 python3-pip python3-venv nasm iasl \
+  uuid-dev libglib2.0-dev libpixman-1-dev libgtk-3-dev ninja-build \
+  flex bison llvm-dev libjemalloc-dev glslc pkg-config wget ovmf
+```
 
-- ```
-    ./scripts/apply_patches.sh
-  ```
-    -   Pass `--force` (or `-f`) to restore submodules to a clean state before applying patches.
+**Arch:**
+```sh
+pacman -Syu base-devel git wget python python-pip python-setuptools \
+  python-wheel ninja meson glib2 glib2-devel pixman gtk3 nasm acpica \
+  llvm shaderc jemalloc flex bison util-linux-libs edk2-ovmf
+```
 
-  ```
-    ./scripts/build_all.sh 
-  ```
-    -   The default build type is `DEBUG`; Passing `RELEASE` enables optimized QEMU builds.
-    -   `--march ARCH` (defaults to `native`). Non-`native` targets (e.g. `--march=x86-64-v3`) compile with `-mtune=generic` for portable binaries across different host CPUs.
-    -   **Component compiler defines**:
-        -   `--gpu-define NAME[=VALUE]` (passed to QEMU): e.g. `GPU_DEBUG` or `ASSERTS_ENABLED`.
-        -   `--uefi-define NAME[=VALUE]` (passed to EDK2): e.g. `MEM_DEBUG` or `ASSERTS_ENABLED`.
+### 2. Apply Patches
+
+```sh
+./scripts/apply_patches.sh
+```
+
+- Pass `--force` (or `-f`) to reset submodules to a clean state before applying patches.
+
+### 3. Build
+
+```sh
+./scripts/build_all.sh [DEBUG|RELEASE] [OPTIONS]
+```
+
+| Option | Description |
+| --- | --- |
+| `DEBUG` \| `RELEASE` | Build type (default: `DEBUG`). |
+| `--march ARCH` | Target CPU architecture (default: `native`; non-`native` uses `-mtune=generic`). |
+| `--gpu-define NAME[=VALUE]` | QEMU define (e.g. `GPU_DEBUG`, `ASSERTS_ENABLED`). |
+| `--uefi-define NAME[=VALUE]` | EDK2 define (e.g. `MEM_DEBUG`, `ASSERTS_ENABLED`). |
 
 ## Running
 
-To start QEMU with the GPU emulation card and UEFI environment:
-```bash
+Start QEMU with the GPU card and UEFI shell:
+```sh
 ./scripts/run.sh [DEBUG|RELEASE] [CommandToRun]
 ```
-- You can pass `[DEBUG|RELEASE]` as a first argument to choose build type and as a second argument pass command to be executed on EFI shell start.
 
-### Applications & Demos
+### Demo (`SpirvApp`)
 
-You can run applications interactively inside the shell, or pass them as arguments to `./scripts/run.sh`:
+```sh
+./scripts/run.sh SpirvApp
+```
 
-- **Showcase Demo (`SpirvApp`)**:
-  Start demo of implemented features which both include 3D and compute workloads:
-  ```bash
-  ./scripts/run.sh SpirvApp
-  ```
+<img width="640" height="480" alt="gpu-test" src=".github/assets/GPUemu.gif" />
 
-  <img width="640" height="480" alt="gpu-test" src="GPUemu.gif" />
+## Testing
 
-- **Test Harness (`TestHarness`)**:
-  Runs automated verification tests for rasterization (blending, primitives, depth) and compute shaders (SSBOs, parallel dispatch):
-  ```bash
-  # Run all tests
-  ./scripts/run.sh TestHarness
+### Interactive (`TestHarness`)
 
-  # Run specific tests using wildcard filters
-  ./scripts/run.sh TestHarness --test-case=raster.*
-  ./scripts/run.sh TestHarness --test-case=compute.*
+```sh
+# Run all tests
+./scripts/run.sh TestHarness
 
-  # List all available tests
-  ./scripts/run.sh TestHarness --test-list
-  ```
+# Filter tests with wildcards
+./scripts/run.sh TestHarness --test-case=raster.*
+./scripts/run.sh TestHarness --test-case=compute.*
 
-- **Automated Functional Test Runner (`scripts/test_functional.py`)**:
-  Runs `TestHarness.efi` headlessly inside QEMU and reports verdicts from `serial.log`:
-  ```bash
-  # Run all functional tests (auto-detects last build type and KVM)
-  python3 ./scripts/test_functional.py [DEBUG|RELEASE] [TestHarnessArgs]
+# List available tests
+./scripts/run.sh TestHarness --test-list
+```
 
-  # Disable KVM and fall back to software CPU emulation (e.g., CI / VMs / containers)
-  python3 ./scripts/test_functional.py RELEASE --force-disable-kvm
+### Headless (`scripts/test_functional.py`)
 
-  # Filter tests and adjust timeout
-  python3 ./scripts/test_functional.py --timeout 120 --test-case=raster.*
-  ```
+```sh
+# Run all functional tests
+python3 ./scripts/test_functional.py [DEBUG|RELEASE] [TestHarnessArgs]
 
-- **Debugging**:
-  To launch QEMU with GDB attached:
-  ```bash
-  ./scripts/debug.sh [DEBUG|RELEASE] [CommandToRun]
-  ```
+# Disable KVM (software CPU emulation)
+python3 ./scripts/test_functional.py RELEASE --force-disable-kvm
+
+# Filter tests and set timeout
+python3 ./scripts/test_functional.py --timeout 120 --test-case=raster.*
+```
+
+## Debugging
+
+Launch QEMU with GDB attached:
+```sh
+./scripts/debug.sh [DEBUG|RELEASE] [CommandToRun]
+```
+
+---
 
 APIs, the Driver, and the GPU are documented via comments within the code itself.
